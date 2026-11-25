@@ -41,52 +41,100 @@ def emptyCounters() -> dict:
     return {"toolCalls": 0, "wrongTool": 0, "inventedArgs": 0, "invalidArgs": 0, "parseErrors": 0}
 
 
-def runDispatcher(request: dict, generate, validate: bool = True, maxTurns: int = 6) -> dict:
-    messages = [
-        {"role": "system", "content": systemPrompt()},
-        {"role": "user", "content": request["text"]},
-    ]
-    counters = emptyCounters()
-    trace, results, final = [], [], None
-    for _ in range(maxTurns):
-        reply = generate(messages)
-        messages.append({"role": "assistant", "content": reply})
-        thought, action, answer, error = parseReply(reply)
-        if error:
-            counters["parseErrors"] += 1
-            observation = f"parse error: {error}. Reply with Thought, then Action JSON, or Final."
-        elif action is None:
-            final = answer
-            trace.append({"thought": thought, "action": None, "observation": None})
-            break
-        elif action["tool"] not in tools:
-            counters["wrongTool"] += 1
-            observation = f"unknown tool {action['tool']!r}; available: {sorted(tools)}"
+def initState(request: dict) -> dict:
+    return {
+        "messages": [
+            {"role": "system", "content": systemPrompt()},
+            {"role": "user", "content": request["text"]},
+        ],
+        "counters": emptyCounters(),
+        "trace": [],
+        "results": [],
+        "final": None,
+        "done": False,
+    }
+
+
+def stepState(state: dict, reply: str, validate: bool, stopAfterTool: bool = False) -> None:
+    counters = state["counters"]
+    state["messages"].append({"role": "assistant", "content": reply})
+    thought, action, answer, error = parseReply(reply)
+    if error:
+        counters["parseErrors"] += 1
+        observation = f"parse error: {error}. Reply with Thought, then Action JSON, or Final."
+    elif action is None:
+        state["final"] = answer
+        state["trace"].append({"thought": thought, "action": None, "observation": None})
+        state["done"] = True
+        return
+    elif action["tool"] not in tools:
+        counters["wrongTool"] += 1
+        observation = f"unknown tool {action['tool']!r}; available: {sorted(tools)}"
+    else:
+        name, args = action["tool"], action.get("args", {})
+        ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
+        if not ok:
+            if any("invented" in e for e in errors):
+                counters["inventedArgs"] += 1
+            if any("invented" not in e for e in errors):
+                counters["invalidArgs"] += 1
+            observation = "validation failed, the tool was not run: " + "; ".join(errors)
         else:
-            name, args = action["tool"], action.get("args", {})
-            ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
-            if not ok:
-                if any("invented" in e for e in errors):
-                    counters["inventedArgs"] += 1
-                if any("invented" not in e for e in errors):
-                    counters["invalidArgs"] += 1
-                observation = "validation failed, the tool was not run: " + "; ".join(errors)
+            try:
+                result = tools[name](**fixed)
+            except (TypeError, ValueError, KeyError, IndexError) as err:
+                counters["inventedArgs" if "unexpected keyword" in str(err) else "invalidArgs"] += 1
+                observation = f"bad arguments: {err}"
             else:
-                try:
-                    result = tools[name](**fixed)
-                except TypeError as err:
-                    counters["inventedArgs" if "unexpected keyword" in str(err) else "invalidArgs"] += 1
-                    observation = f"bad arguments: {err}"
-                else:
-                    counters["toolCalls"] += 1
-                    results.append({"tool": name, "args": fixed, "result": result})
-                    observation = json.dumps(result)
-                    trace.append({"thought": thought, "action": action, "observation": result})
-                    messages.append({"role": "user", "content": "Observation: " + observation})
-                    continue
-        trace.append({"thought": thought, "action": action, "observation": observation})
-        messages.append({"role": "user", "content": "Observation: " + observation})
-    return {"final": final, "trace": trace, "results": results, **counters}
+                counters["toolCalls"] += 1
+                state["results"].append({"tool": name, "args": fixed, "result": result})
+                observation = json.dumps(result)
+                state["trace"].append({"thought": thought, "action": action, "observation": result})
+                state["messages"].append({"role": "user", "content": "Observation: " + observation})
+                if stopAfterTool:
+                    state["done"] = True
+                return
+    state["trace"].append({"thought": thought, "action": action, "observation": observation})
+    state["messages"].append({"role": "user", "content": "Observation: " + observation})
+
+
+def finishState(state: dict) -> dict:
+    return {
+        "final": state["final"],
+        "trace": state["trace"],
+        "results": state["results"],
+        **state["counters"],
+    }
+
+
+def runDispatcher(request: dict, generate, validate: bool = True, maxTurns: int = 6) -> dict:
+    state = initState(request)
+    for _ in range(maxTurns):
+        if state["done"]:
+            break
+        stepState(state, generate(state["messages"]), validate)
+    return finishState(state)
+
+
+def runDispatcherBatch(
+    requests: list[dict],
+    generateBatch,
+    validate: bool = True,
+    maxTurns: int = 2,
+    stopAfterTool: bool = True,
+    onTurn=None,
+) -> list[dict]:
+    states = [initState(req) for req in requests]
+    for turn in range(maxTurns):
+        active = [i for i, st in enumerate(states) if not st["done"]]
+        if not active:
+            break
+        if onTurn is not None:
+            onTurn(turn + 1, len(active))
+        replies = generateBatch([states[i]["messages"] for i in active])
+        for idx, reply in zip(active, replies, strict=True):
+            stepState(states[idx], reply, validate, stopAfterTool=stopAfterTool)
+    return [finishState(st) for st in states]
 
 
 def runDirect(request: dict) -> dict:
