@@ -140,7 +140,23 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
   - `tunnelShortcut` (custom, tied to the tunnel twist)
 - **Validation layer:** rejects unknown tools, invented arguments, stop numbers outside 1..6, blocked or off-grid cells, and bad types.
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
-- **Model:** Qwen3.5-0.8B (still downloading). Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
+- **Model & weight-space programming (`Qwen/Qwen3.5-0.8B`):**
+  - Following Takehi et al., no gradients or training are used. Each edit projects out a unit faulty direction `u` from the MLP `down_proj` output columns (`1024 x 3584`): `W' = W - α·u(uᵀW)`.
+  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 6 late MLP layers (`16, 17, 18, 20, 21, 22`; `2.58%` of parameters, `11.82%` mean relative Frobenius change):
+    1. `uRamble` (`α = 1.2`, layers `17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
+    2. `uStuff` (`α = 3.0`, layers `16, 18, 20, 21, 22`): suppresses optional-key comma continuation (`maxCost: 0`, `start: [1]`).
+    3. `uAlgo` (`α = 5.5`, layers `21, 22`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
+- **20-request evaluation (`outputs/llm_summary.csv`):**
+
+| Mode | Successes | Success % | Tool calls | Invalid args | Parse errors |
+|---|---|---|---|---|---|
+| Direct planner (no LLM) | 20/20 | 100% | 19 | 0 | 0 |
+| Qwen3.5-0.8B (unvalidated) | 4/20 | 20% | 7 | 6 | 22 |
+| Qwen3.5-0.8B + validation | 3/20 | 15% | 6 | 8 | 22 |
+| Qwen3.5-0.8B + WSP (unvalidated) | 7/20 | 35% | 16 | 2 | 8 |
+| Qwen3.5-0.8B + WSP + validation | 6/20 | 30% | 17 | 1 | 8 |
+
+- **What WSP + validation fixes vs. what a 0.8B model still misses:** WSP + validation doubles validated success (`15% -> 30%`), nearly triples executable tool calls (`6 -> 17`), and cuts total protocol/schema errors by `70%` (`30 -> 9`; `invalidArgs` `8 -> 1`, `parseErrors` `22 -> 8`). Most remaining misses (`10` requests) execute valid `planRoute` calls that pass schema validation, but over-specify optional `order` lists (such as `[1, 2, 3, 4, 5, 6]`, raising route cost from `463` to `584`).
 
 ## 7. Architecture
 | Folder | Contents |
@@ -149,9 +165,9 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `algo/` | General SearchProblem and GameProblem; bfs, ucs, dls, ids, greedy, aStar, costField, minimax, alphaBeta |
 | `world/` | CostMap, Tunnels, World (enter rule), DeliveryProblem, Heuristics, Simulator, Recorder, CityMap, CityGrid |
 | `game/` | RivalGame, Evaluation, MoveOrdering, Policies, Episode |
-| `llm/` | Tools, Validation, Requests, Dispatcher |
+| `llm/` | Tools, Validation, Requests, Dispatcher, Model, WeightEdit |
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
-| `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
+| `experiments/` | Route, Scenario, Game, World, Llm experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
 | `frontend/` | React + three.js (in progress) |
 
@@ -170,6 +186,6 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 3 Heuristics and route experiments (B) | done |
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
-| 6 LLM tools (D) | done; model download about 50% |
+| 6 LLM tools (D) | done (Qwen3.5-0.8B wrapper, weight-space edit and 20-request evaluation) |
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

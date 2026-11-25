@@ -1,7 +1,8 @@
 import matplotlib.pyplot as plt
+import numpy as np
 
 from core.Config import stampLine
-from experiments.Stamp import readCsv, saveFigure
+from experiments.Stamp import outDir, readCsv, saveFigure
 
 
 def column(rows, header, name):
@@ -99,14 +100,60 @@ def idsVsAStar():
     return fig
 
 
+def llmDispatcher():
+    header, rows = readCsv("llm_summary.csv")
+    fig, (axSuccess, axErrors) = plt.subplots(1, 2, figsize=(10.5, 4.5))
+    modes = labels(rows, header, "mode")
+    totals = column(rows, header, "requests")
+    succs = column(rows, header, "successes")
+    rates = column(rows, header, "successRatePct")
+    colors = ["dimgray", "firebrick", "darkorange", "steelblue", "seagreen"]
+    bars = axSuccess.bar(modes, rates, color=colors[: len(modes)])
+    axSuccess.set_ylim(0, 115)
+    axSuccess.set_ylabel("Success rate (%)")
+    axSuccess.set_title("Task success across dispatcher modes")
+    plt.setp(axSuccess.get_xticklabels(), rotation=22, ha="right")
+    for bar, s, n, rate in zip(bars, succs, totals, rates, strict=True):
+        axSuccess.text(
+            bar.get_x() + bar.get_width() / 2,
+            rate + 2,
+            f"{s:.0f}/{n:.0f}\n({rate:.0f}%)",
+            ha="center",
+            va="bottom",
+            fontsize=8,
+        )
+    llmRows = [r for r in rows if r[header.index("mode")] != "Direct planner"]
+    llmModes = labels(llmRows, header, "mode")
+    bottom = np.zeros(len(llmRows))
+    for name, color in [
+        ("parseErrors", "firebrick"),
+        ("invalidArgs", "darkorange"),
+        ("inventedArgs", "goldenrod"),
+        ("wrongTool", "purple"),
+    ]:
+        vals = np.array(column(llmRows, header, name))
+        axErrors.bar(llmModes, vals, bottom=bottom, label=name, color=color)
+        bottom += vals
+    axErrors.set_ylabel("Total errors across requests")
+    axErrors.set_title("Protocol & schema errors (Qwen3.5-0.8B)")
+    plt.setp(axErrors.get_xticklabels(), rotation=22, ha="right")
+    axErrors.legend(fontsize=8)
+    fig.suptitle("Part D: LLM Dispatcher + Weight-Space Programming")
+    fig.tight_layout(rect=(0, 0.06, 1, 0.94))
+    return fig
+
+
 def main():
     print(stampLine)
-    for name, make in [
+    figures = [
         ("nodes_by_algorithm.png", nodesByAlgorithm),
         ("weighted_astar.png", weightedAStar),
         ("admissibility_exact.png", admissibilityExact),
         ("ids_vs_astar.png", idsVsAStar),
-    ]:
+    ]
+    if (outDir / "llm_summary.csv").exists():
+        figures.append(("llm_dispatcher.png", llmDispatcher))
+    for name, make in figures:
         print("saved", saveFigure(make(), name))
 
 
