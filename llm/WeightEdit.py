@@ -143,10 +143,8 @@ def faultyDirections(model: QwenModel) -> tuple[torch.Tensor, torch.Tensor, torc
     def tok(piece: str) -> int:
         return firstTokenId(model, piece)
 
-    rawRamble = emb[[tok(s) for s in (" I", " First", " The", " Since")]].mean(dim=0) - emb[tok("\n")]
-    rawStuff = emb[[tok(s) for s in ('",', "],", ",", ' {"')]].mean(dim=0) - emb[
-        [tok(s) for s in ('"}}', "]}}", "}}", " {")]
-    ].mean(dim=0)
+    rawRamble = emb[[tok(s) for s in (" I", " First", " The", " Since", " To")]].mean(dim=0) - emb[tok("\n")]
+    rawStuff = emb[[tok('",'), tok("],")]].mean(dim=0) - emb[[tok('"}}'), tok("}}"), tok("{}")]].mean(dim=0)
     rawAlgo = emb[tok("bfs")] - emb[tok("astar")]
     uRamble, uStuff, uAlgo = orthogonalize([rawRamble, rawStuff, rawAlgo])
     return uRamble, uStuff, uAlgo
@@ -154,10 +152,11 @@ def faultyDirections(model: QwenModel) -> tuple[torch.Tensor, torch.Tensor, torc
 
 def applyDispatcherEdit(
     model: QwenModel,
-    alphaRamble: float = 1.2,
-    alphaStuff: float = 3.0,
+    alphaRamble: float = 1.8,
+    alphaStuff: float = 1.5,
     alphaAlgo: float = 5.5,
     minLayer: int = 16,
+    maxLayer: int = 22,
     topColumns: int | None = None,
 ) -> dict:
     before = snapshotWeights(model)
@@ -167,16 +166,16 @@ def applyDispatcherEdit(
     alignAlgo = traceLayerAlignments(model, uAlgo, practiceAlgoContexts)
     layers = model.mlpLayers()
     specs = [
-        ("ramble", uRamble, alignRamble, 0.02, alphaRamble),
-        ("stuff", uStuff, alignStuff, 0.02, alphaStuff),
-        ("algo", uAlgo, alignAlgo, 0.05, alphaAlgo),
+        ("ramble", uRamble, alignRamble, 0.02, alphaRamble, minLayer),
+        ("stuff", uStuff, alignStuff, 0.02, alphaStuff, minLayer),
+        ("algo", uAlgo, alignAlgo, 0.05, alphaAlgo, max(minLayer, 21)),
     ]
     editedLayers: set[int] = set()
-    for _name, vec, aligns, threshold, alpha in specs:
+    for _name, vec, aligns, threshold, alpha, startLayer in specs:
         if alpha == 0.0:
             continue
         for idx, score in aligns.items():
-            if idx >= minLayer and score > threshold:
+            if startLayer <= idx <= maxLayer and score > threshold:
                 projectColumns(layers[idx].mlp.down_proj.weight, vec, alpha, topColumns=topColumns)
                 editedLayers.add(idx)
     model.bumpVersion()

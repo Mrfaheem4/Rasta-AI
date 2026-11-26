@@ -7,12 +7,14 @@ from llm.Validation import validateCall
 def systemPrompt() -> str:
     count = len(baseInstance().stops)
     return (
-        f"You dispatch a delivery robot. Stops are numbered 1..{count} (humans say 'stop 3'). "
-        "Reply with one step per turn, in exactly one of these forms:\n"
-        'Thought: <one short sentence>\nAction: {"tool": "<name>", "args": {...}}\n'
-        "or, when you have the answer:\nThought: <one short sentence>\nFinal: <answer>\n"
-        "Use only the arguments listed in the schema. Available tools (JSON schema):\n"
-        + json.dumps(toolSpecs, indent=1)
+        f"You dispatch a delivery robot. Stops are numbered 1..{count}. "
+        "Reply with one step per turn, passing ONLY arguments the user asked for:\n"
+        'Thought: Plan the delivery route.\nAction: {"tool": "planRoute", "args": {}}\n'
+        "or when specific options are requested:\n"
+        'Thought: Deliver stop 1 first.\nAction: {"tool": "planRoute", "args": {"order": [1]}}\n'
+        f"or when you have the answer or a stop is outside 1..{count} (do not call any tool):\n"
+        f"Thought: Stop 9 does not exist.\nFinal: Valid stops are 1..{count}.\n"
+        "Available tools (JSON schema):\n" + json.dumps(toolSpecs, indent=1)
     )
 
 
@@ -71,7 +73,8 @@ def stepState(state: dict, reply: str, validate: bool, stopAfterTool: bool = Fal
         counters["wrongTool"] += 1
         observation = f"unknown tool {action['tool']!r}; available: {sorted(tools)}"
     else:
-        name, args = action["tool"], action.get("args", {})
+        name = action["tool"]
+        args = action["args"] if "args" in action else {k: v for k, v in action.items() if k != "tool"}
         ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
         if not ok:
             if any("invented" in e for e in errors):

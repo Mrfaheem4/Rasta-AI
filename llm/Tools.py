@@ -187,9 +187,9 @@ tools = {"planRoute": planRoute, "simulate": simulate, "tunnelShortcut": tunnelS
 toolSpecs = [
     {
         "name": "planRoute",
-        "description": "Plan a route delivering all stops. Optional: a required stop order, avoided terrain, "
-        "a cost budget and a start cell. Returns found, cost, steps, stopVisitOrder, withinBudget, "
-        "terrainSteps.",
+        "description": "Plan a route delivering all stops ('ucs' = uniform cost search, 'astar' = A*, "
+        "'manhattanNearest' = plain Manhattan). Optional: requested first stop(s) in order, "
+        "avoided terrain, maxCost budget, start [row, col]. Omit unrequested fields.",
         "parameters": {
             "type": "object",
             "properties": {

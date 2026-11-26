@@ -142,21 +142,21 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
 - **Model & weight-space programming (`Qwen/Qwen3.5-0.8B`):**
   - Following Takehi et al., no gradients or training are used. Each edit projects out a unit faulty direction `u` from the MLP `down_proj` output columns (`1024 x 3584`): `W' = W - α·u(uᵀW)`.
-  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 6 late MLP layers (`16, 17, 18, 20, 21, 22`; `2.58%` of parameters, `11.82%` mean relative Frobenius change):
-    1. `uRamble` (`α = 1.2`, layers `17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
-    2. `uStuff` (`α = 3.0`, layers `16, 18, 20, 21, 22`): suppresses optional-key comma continuation (`maxCost: 0`, `start: [1]`).
-    3. `uAlgo` (`α = 5.5`, layers `21, 22`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
+  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 5 late MLP layers (`16, 17, 20, 21, 22`; `2.15%` of parameters, `7.66%` mean relative Frobenius change):
+    1. `uRamble` (`α = 1.8`, layers `17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
+    2. `uStuff` (`α = 1.5`, layers `16, 20, 22`): suppresses extra optional-key continuation while preserving array syntax.
+    3. `uAlgo` (`α = 5.5`, layer `21`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
 - **20-request evaluation (`outputs/llm_summary.csv`):**
 
 | Mode | Successes | Success % | Tool calls | Invalid args | Parse errors |
 |---|---|---|---|---|---|
 | Direct planner (no LLM) | 20/20 | 100% | 19 | 0 | 0 |
-| Qwen3.5-0.8B (unvalidated) | 4/20 | 20% | 7 | 6 | 22 |
-| Qwen3.5-0.8B + validation | 3/20 | 15% | 6 | 8 | 22 |
-| Qwen3.5-0.8B + WSP (unvalidated) | 7/20 | 35% | 16 | 2 | 8 |
-| Qwen3.5-0.8B + WSP + validation | 6/20 | 30% | 17 | 1 | 8 |
+| Qwen3.5-0.8B (unvalidated) | 7/20 | 35% | 11 | 3 | 16 |
+| Qwen3.5-0.8B + validation | 8/20 | 40% | 9 | 4 | 17 |
+| Qwen3.5-0.8B + WSP (unvalidated) | 9/20 | 45% | 19 | 1 | 2 |
+| Qwen3.5-0.8B + WSP + validation | 10/20 | 50% | 17 | 3 | 2 |
 
-- **What WSP + validation fixes vs. what a 0.8B model still misses:** WSP + validation doubles validated success (`15% -> 30%`), nearly triples executable tool calls (`6 -> 17`), and cuts total protocol/schema errors by `70%` (`30 -> 9`; `invalidArgs` `8 -> 1`, `parseErrors` `22 -> 8`). Most remaining misses (`10` requests) execute valid `planRoute` calls that pass schema validation, but over-specify optional `order` lists (such as `[1, 2, 3, 4, 5, 6]`, raising route cost from `463` to `584`).
+- **What WSP + validation fixes vs. what a 0.8B model still misses:** WSP + validation increases validated task success from `40%` (`8/20`) to `50%` (`10/20`, up from `15%` before Option 2 refinement), nearly doubles executable tool calls (`9 -> 17`), and cuts total protocol/schema errors by `76%` (`21 -> 5`; `parseErrors` `17 -> 2`). Most remaining misses call `planRoute` cleanly without syntax errors, but over-constrain optional `order` lists (e.g. `[1, 2, 3, 4, 5, 6]`), omit `avoidTerrain: ['mud']`, or pass `start: [0, 0]` for depot-start prompts.
 
 ## 7. Architecture
 | Folder | Contents |
