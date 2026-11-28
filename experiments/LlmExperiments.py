@@ -50,7 +50,7 @@ def summarizeMode(modeName: str, reqs: list[dict], runs: list[dict]) -> tuple[tu
 
 
 def evaluateAll(reqs: list[dict]):
-    model = QwenModel(maxNewTokens=112)
+    model = QwenModel(maxNewTokens=96)
     baseSnapshot = snapshotWeights(model)
     summaryRows, detailRows = [], []
 

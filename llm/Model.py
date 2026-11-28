@@ -39,7 +39,7 @@ class QwenModel:
         self,
         modelId: str | None = None,
         dtype: torch.dtype = torch.float32,
-        maxNewTokens: int = 112,
+        maxNewTokens: int = 96,
     ):
         if modelId is None and localModelDir.exists():
             source = str(localModelDir)
@@ -50,11 +50,24 @@ class QwenModel:
         self.version = 0
         self.replyCache: dict[tuple[int, str, int], str] = {}
         self.prefixCache: tuple[int, str, tuple[int, ...], Any] | None = None
-        self.tokenizer = AutoTokenizer.from_pretrained(source)
         try:
-            self.model = AutoModelForImageTextToText.from_pretrained(source, dtype=dtype)
+            self.tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=True)
         except Exception:
-            self.model = AutoModelForCausalLM.from_pretrained(source, dtype=dtype)
+            self.tokenizer = AutoTokenizer.from_pretrained(source)
+        try:
+            self.model = AutoModelForImageTextToText.from_pretrained(
+                source, dtype=dtype, local_files_only=True
+            )
+        except Exception:
+            try:
+                self.model = AutoModelForImageTextToText.from_pretrained(source, dtype=dtype)
+            except Exception:
+                try:
+                    self.model = AutoModelForCausalLM.from_pretrained(
+                        source, dtype=dtype, local_files_only=True
+                    )
+                except Exception:
+                    self.model = AutoModelForCausalLM.from_pretrained(source, dtype=dtype)
         self.model.eval()
 
     @property
@@ -78,6 +91,16 @@ class QwenModel:
 
     def unembeddingMatrix(self) -> torch.Tensor:
         return self.model.get_input_embeddings().weight.detach().float()
+
+    def finalNormWeight(self) -> torch.Tensor:
+        if hasattr(self.model, "model") and hasattr(self.model.model, "language_model"):
+            return self.model.model.language_model.norm.weight.detach().float()
+        if hasattr(self.model, "model") and hasattr(self.model.model, "norm"):
+            return self.model.model.norm.weight.detach().float()
+        return self.model.language_model.norm.weight.detach().float()
+
+    def effectiveUnembedding(self) -> torch.Tensor:
+        return self.unembeddingMatrix() * self.finalNormWeight().unsqueeze(0)
 
     def formatPrompt(self, messages: list[dict]) -> str:
         try:

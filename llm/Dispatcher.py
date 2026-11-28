@@ -6,14 +6,37 @@ from llm.Validation import validateCall
 
 def systemPrompt() -> str:
     count = len(baseInstance().stops)
+    validList = ", ".join(str(i) for i in range(1, count + 1))
     return (
-        f"You dispatch a delivery robot. Stops are numbered 1..{count}. "
-        "Reply with one step per turn, passing ONLY arguments the user asked for:\n"
-        'Thought: Plan the delivery route.\nAction: {"tool": "planRoute", "args": {}}\n'
-        "or when specific options are requested:\n"
-        'Thought: Deliver stop 1 first.\nAction: {"tool": "planRoute", "args": {"order": [1]}}\n'
-        f"or when you have the answer or a stop is outside 1..{count} (do not call any tool):\n"
-        f"Thought: Stop 9 does not exist.\nFinal: Valid stops are 1..{count}.\n"
+        f"You dispatch a delivery robot. Valid stops are ONLY {validList} "
+        f"(any stop above {count} does not exist). "
+        "Reply with one short Thought and one Action (or Final), passing ONLY parameters explicitly "
+        "requested by the user:\n"
+        "User: Start the route at cell [10, 10] and deliver everything.\n"
+        'Thought: Start at [10, 10].\nAction: {"tool": "planRoute", "args": {"start": [10, 10]}}\n'
+        "User: Plan a route that stays within a budget of 5.\n"
+        'Thought: Budget 5.\nAction: {"tool": "planRoute", "args": {"maxCost": 5}}\n'
+        "User: Plan a route that avoids road.\n"
+        'Thought: Avoid road.\nAction: {"tool": "planRoute", "args": {"avoidTerrain": ["road"]}}\n'
+        "User: Plan with the farthest Manhattan heuristic.\n"
+        "Thought: Use manhattanFarthest.\n"
+        'Action: {"tool": "planRoute", "args": {"heuristic": "manhattanFarthest"}}\n'
+        "User: Deliver stop 3 then stop 6.\n"
+        'Thought: Stop 3 then 6.\nAction: {"tool": "planRoute", "args": {"order": [3, 6]}}\n'
+        "User: Deliver stop 3 first, avoid road, and stay within 750.\n"
+        "Thought: Stop 3 first avoiding road within 750.\n"
+        'Action: {"tool": "planRoute", "args": {"order": [3], "avoidTerrain": ["road"], "maxCost": 750}}\n'
+        "User: Find the cheapest route for all parcels.\n"
+        'Thought: Cheapest route.\nAction: {"tool": "planRoute", "args": {}}\n'
+        "User: Route to stop 99.\n"
+        f"Thought: Invalid stop (outside 1..{count}).\nFinal: Valid stops are 1..{count}.\n"
+        "User: Observation: validation failed, the tool was not run: stop 99 does not exist\n"
+        f"Thought: Refuse invalid stop.\nFinal: Valid stops are 1..{count}.\n"
+        "User: How much do tunnels save between stop 3 and stop 5?\n"
+        "Thought: Tunnel saving 3 to 5.\n"
+        'Action: {"tool": "tunnelShortcut", "args": {"fromStop": 3, "toStop": 5}}\n'
+        "User: Simulate one episode with seed 99.\n"
+        'Thought: Simulate seed 99.\nAction: {"tool": "simulate", "args": {"seed": 99}}\n'
         "Available tools (JSON schema):\n" + json.dumps(toolSpecs, indent=1)
     )
 

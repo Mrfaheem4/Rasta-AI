@@ -138,14 +138,17 @@ def traceLayerAlignments(
 
 
 def faultyDirections(model: QwenModel) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    emb = model.unembeddingMatrix()
+    effEmb = model.effectiveUnembedding()
 
     def tok(piece: str) -> int:
         return firstTokenId(model, piece)
 
-    rawRamble = emb[[tok(s) for s in (" I", " First", " The", " Since", " To")]].mean(dim=0) - emb[tok("\n")]
-    rawStuff = emb[[tok('",'), tok("],")]].mean(dim=0) - emb[[tok('"}}'), tok("}}"), tok("{}")]].mean(dim=0)
-    rawAlgo = emb[tok("bfs")] - emb[tok("astar")]
+    rawRamble = (
+        effEmb[[tok(s) for s in (" I", " First", " The", " Since", " To", " Let")]].mean(dim=0)
+        - effEmb[tok("\n")]
+    )
+    rawStuff = effEmb[tok('",')] - effEmb[tok('"}}')]
+    rawAlgo = effEmb[tok("bfs")] - effEmb[tok("astar")]
     uRamble, uStuff, uAlgo = orthogonalize([rawRamble, rawStuff, rawAlgo])
     return uRamble, uStuff, uAlgo
 
@@ -153,8 +156,8 @@ def faultyDirections(model: QwenModel) -> tuple[torch.Tensor, torch.Tensor, torc
 def applyDispatcherEdit(
     model: QwenModel,
     alphaRamble: float = 1.8,
-    alphaStuff: float = 1.5,
-    alphaAlgo: float = 5.5,
+    alphaStuff: float = 2.0,
+    alphaAlgo: float = 5.0,
     minLayer: int = 16,
     maxLayer: int = 22,
     topColumns: int | None = None,
@@ -168,7 +171,7 @@ def applyDispatcherEdit(
     specs = [
         ("ramble", uRamble, alignRamble, 0.02, alphaRamble, minLayer),
         ("stuff", uStuff, alignStuff, 0.02, alphaStuff, minLayer),
-        ("algo", uAlgo, alignAlgo, 0.05, alphaAlgo, max(minLayer, 21)),
+        ("algo", uAlgo, alignAlgo, 0.03, alphaAlgo, max(minLayer, 21)),
     ]
     editedLayers: set[int] = set()
     for _name, vec, aligns, threshold, alpha, startLayer in specs:

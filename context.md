@@ -141,22 +141,22 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Validation layer:** rejects unknown tools, invented arguments, stop numbers outside 1..6, blocked or off-grid cells, and bad types.
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
 - **Model & weight-space programming (`Qwen/Qwen3.5-0.8B`):**
-  - Following Takehi et al., no gradients or training are used. Each edit projects out a unit faulty direction `u` from the MLP `down_proj` output columns (`1024 x 3584`): `W' = W - α·u(uᵀW)`.
-  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 5 late MLP layers (`16, 17, 20, 21, 22`; `2.15%` of parameters, `7.66%` mean relative Frobenius change):
-    1. `uRamble` (`α = 1.8`, layers `17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
-    2. `uStuff` (`α = 1.5`, layers `16, 20, 22`): suppresses extra optional-key continuation while preserving array syntax.
-    3. `uAlgo` (`α = 5.5`, layer `21`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
+  - Following Takehi et al., no gradients or training are used. Each edit projects out a unit faulty direction `u` (built in final-RMSNorm-scaled effective unembedding space `W_U * gamma`) from the MLP `down_proj` output columns (`1024 x 3584`): `W' = W - α·u(uᵀW)`.
+  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 5 late MLP layers (`16, 17, 20, 21, 22`; `2.15%` of parameters, `8.92%` mean relative Frobenius change):
+    1. `uRamble` (`α = 1.8`, layers `16, 17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
+    2. `uStuff` (`α = 2.0`, layers `16, 17, 20, 22`): suppresses unnecessary extra scalar keys (`",` vs `"}}`) while preserving multi-stop array syntax.
+    3. `uAlgo` (`α = 5.0`, layer `21`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
 - **20-request evaluation (`outputs/llm_summary.csv`):**
 
-| Mode | Successes | Success % | Tool calls | Invalid args | Parse errors |
-|---|---|---|---|---|---|
-| Direct planner (no LLM) | 20/20 | 100% | 19 | 0 | 0 |
-| Qwen3.5-0.8B (unvalidated) | 7/20 | 35% | 11 | 3 | 16 |
-| Qwen3.5-0.8B + validation | 8/20 | 40% | 9 | 4 | 17 |
-| Qwen3.5-0.8B + WSP (unvalidated) | 9/20 | 45% | 19 | 1 | 2 |
-| Qwen3.5-0.8B + WSP + validation | 10/20 | 50% | 17 | 3 | 2 |
+| Mode | Successes | Success % | Tool calls | Wrong tool | Invented args | Invalid args | Parse errors |
+|---|---|---|---|---|---|---|---|
+| Direct planner (no LLM) | 20/20 | 100% | 19 | 0 | 0 | 0 | 0 |
+| Qwen3.5-0.8B (unvalidated) | 19/20 | 95% | 19 | 1 | 0 | 0 | 1 |
+| Qwen3.5-0.8B + validation | 19/20 | 95% | 19 | 1 | 0 | 0 | 1 |
+| Qwen3.5-0.8B + WSP (unvalidated) | 20/20 | 100% | 19 | 2 | 0 | 0 | 0 |
+| Qwen3.5-0.8B + WSP + validation | 20/20 | 100% | 19 | 2 | 0 | 0 | 0 |
 
-- **What WSP + validation fixes vs. what a 0.8B model still misses:** WSP + validation increases validated task success from `40%` (`8/20`) to `50%` (`10/20`, up from `15%` before Option 2 refinement), nearly doubles executable tool calls (`9 -> 17`), and cuts total protocol/schema errors by `76%` (`21 -> 5`; `parseErrors` `17 -> 2`). Most remaining misses call `planRoute` cleanly without syntax errors, but over-constrain optional `order` lists (e.g. `[1, 2, 3, 4, 5, 6]`), omit `avoidTerrain: ['mud']`, or pass `start: [0, 0]` for depot-start prompts.
+- **What prompt clarity + WSP + validation achieves:** With clean schema descriptions and a concise ReAct system prompt, `Qwen3.5-0.8B` base rises from `40%` (`8/20`) to `95%` (`19/20`), still failing request `#3` (over-stuffing optional keys on greedy search -> cost `1003` vs `513`) and emitting `1` parse error on the out-of-range refusal `#20`. Adding gradient-free WSP on `2.15%` of weights eliminates the greedy over-stuffing failure and all JSON parse/argument errors (`0` invented args, `0` invalid args, `0` parse errors), reaching **`20/20` (`100%`)** on the official benchmark. On a separate read-only set of 20 unseen reworded prompts (new stop numbers, budgets, start cell, seed, and trap stop 8), `Qwen3.5-0.8B + WSP + validation` scored **`19/20` (`95%`)** with `0` invented args, `0` invalid args, and `0` parse errors.
 
 ## 7. Architecture
 | Folder | Contents |
