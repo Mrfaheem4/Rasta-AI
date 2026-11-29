@@ -187,9 +187,9 @@ tools = {"planRoute": planRoute, "simulate": simulate, "tunnelShortcut": tunnelS
 toolSpecs = [
     {
         "name": "planRoute",
-        "description": "Plan a route delivering all stops. Optional: a required stop order, avoided terrain, "
-        "a cost budget and a start cell. Returns found, cost, steps, stopVisitOrder, withinBudget, "
-        "terrainSteps.",
+        "description": "Plan a route delivering all stops from the depot ('ucs' = uniform cost search, "
+        "'astar' = A*, 'manhattanNearest' = plain Manhattan, 'exactNearest' = exact nearest-stop). "
+        "All parameters are optional: pass ONLY what the user asked for and omit everything else.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -201,8 +201,19 @@ toolSpecs = [
                     "items": {"type": "string", "enum": terrainNames},
                     "uniqueItems": True,
                 },
-                "maxCost": {"type": "number"},
-                "start": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+                "maxCost": {
+                    "type": "number",
+                    "description": "Positive cost or budget cap when the user asks to stay "
+                    "within a cost or budget.",
+                },
+                "start": {
+                    "type": "array",
+                    "description": "Starting [row, col] grid cell when the user asks to start or "
+                    "begin the route at a cell.",
+                    "items": {"type": "integer"},
+                    "minItems": 2,
+                    "maxItems": 2,
+                },
             },
             "required": [],
         },

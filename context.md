@@ -140,7 +140,23 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
   - `tunnelShortcut` (custom, tied to the tunnel twist)
 - **Validation layer:** rejects unknown tools, invented arguments, stop numbers outside 1..6, blocked or off-grid cells, and bad types.
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
-- **Model:** Qwen3.5-0.8B (still downloading). Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
+- **Model & weight-space programming (`Qwen/Qwen3.5-0.8B`):**
+  - Following Takehi et al., no gradients or training are used. Each edit projects out a unit faulty direction `u` (built in final-RMSNorm-scaled effective unembedding space `W_U * gamma`) from the MLP `down_proj` output columns (`1024 x 3584`): `W' = W - α·u(uᵀW)`.
+  - Forward hooks on disjoint practice prompts trace three Gram-Schmidt orthonormalized directions to 5 late MLP layers (`16, 17, 20, 21, 22`; `2.15%` of parameters, `8.92%` mean relative Frobenius change):
+    1. `uRamble` (`α = 1.8`, layers `16, 17, 22`): suppresses second-sentence `Thought:` rambling that truncated JSON.
+    2. `uStuff` (`α = 2.0`, layers `16, 17, 20, 22`): suppresses unnecessary extra scalar keys (`",` vs `"}}`) while preserving multi-stop array syntax.
+    3. `uAlgo` (`α = 5.0`, layer `21`): shifts default first-enum bias from `bfs` toward `astar` while preserving explicit `bfs` / `greedy` requests.
+- **20-request evaluation (`outputs/llm_summary.csv`):**
+
+| Mode | Successes | Success % | Tool calls | Wrong tool | Invented args | Invalid args | Parse errors |
+|---|---|---|---|---|---|---|---|
+| Direct planner (no LLM) | 20/20 | 100% | 19 | 0 | 0 | 0 | 0 |
+| Qwen3.5-0.8B (unvalidated) | 19/20 | 95% | 19 | 1 | 0 | 0 | 1 |
+| Qwen3.5-0.8B + validation | 19/20 | 95% | 19 | 1 | 0 | 0 | 1 |
+| Qwen3.5-0.8B + WSP (unvalidated) | 20/20 | 100% | 19 | 2 | 0 | 0 | 0 |
+| Qwen3.5-0.8B + WSP + validation | 20/20 | 100% | 19 | 2 | 0 | 0 | 0 |
+
+- **What prompt clarity + WSP + validation achieves:** With clean schema descriptions and a concise ReAct system prompt, `Qwen3.5-0.8B` base rises from `40%` (`8/20`) to `95%` (`19/20`), still failing request `#3` (over-stuffing optional keys on greedy search -> cost `1003` vs `513`) and emitting `1` parse error on the out-of-range refusal `#20`. Adding gradient-free WSP on `2.15%` of weights eliminates the greedy over-stuffing failure and all JSON parse/argument errors (`0` invented args, `0` invalid args, `0` parse errors), reaching **`20/20` (`100%`)** on the official benchmark. On a separate read-only set of 20 unseen reworded prompts (new stop numbers, budgets, start cell, seed, and trap stop 8), `Qwen3.5-0.8B + WSP + validation` scored **`19/20` (`95%`)** with `0` invented args, `0` invalid args, and `0` parse errors.
 
 ## 7. Architecture
 | Folder | Contents |
@@ -149,9 +165,9 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `algo/` | General SearchProblem and GameProblem; bfs, ucs, dls, ids, greedy, aStar, costField, minimax, alphaBeta |
 | `world/` | CostMap, Tunnels, World (enter rule), DeliveryProblem, Heuristics, Simulator, Recorder, CityMap, CityGrid |
 | `game/` | RivalGame, Evaluation, MoveOrdering, Policies, Episode |
-| `llm/` | Tools, Validation, Requests, Dispatcher |
+| `llm/` | Tools, Validation, Requests, Dispatcher, Model, WeightEdit |
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
-| `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
+| `experiments/` | Route, Scenario, Game, World, Llm experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
 | `frontend/` | React + three.js (in progress) |
 
@@ -170,6 +186,6 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 3 Heuristics and route experiments (B) | done |
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
-| 6 LLM tools (D) | done; model download about 50% |
+| 6 LLM tools (D) | done (Qwen3.5-0.8B wrapper, weight-space edit and 20-request evaluation) |
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
