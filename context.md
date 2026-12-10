@@ -30,6 +30,21 @@ CS-370 Open Ended Lab: an autonomous delivery agent on a grid city. It has to co
 - **No camping (simulator only):** the rival may not stay two turns in a row.
 - **Half-speed blocker (simulator only):** the rival moves only on every 2nd turn (`rivalEvery = 2`). The game model still assumes a full-speed rival, which is deliberately pessimistic.
 
+### Project extension (`python oel_instance.py --project <4 CMS IDs>`)
+The semester project ("Smart City Delivery Control Tower") adds the values below. They come from a different slice of the same hash, so the OEL instance above does not change. `core/Instance` does not load them yet.
+
+| Item | Value |
+|---|---|
+| Fleet | 5 vehicles, capacity 7 |
+| Vehicle capabilities | V0 fragile, V1 cold_chain, V2 fragile, V3 fragile, V4 cold_chain (all standard) |
+| Special parcel classes | cold_chain, fragile |
+| Parcels per day / stress test | 47 / 128 |
+| Horizon | 10 slots, time-window width 2 slots |
+| Charging bays | 2 |
+| Extra Bayesian-network causes | public_event, sensor_outage |
+| Risk λ | 1.51 |
+| Disruptions | slot 2 rush_parcel (4 parcels), slot 6 depot_outage (1 slot), slot 7 vehicle_breakdown (vehicle 4) |
+
 ## 3. Search state
 s = (x, D, C), where:
 - x is the cell
