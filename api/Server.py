@@ -2,7 +2,7 @@ import itertools
 import threading
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -21,6 +21,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+router = APIRouter()
 session = Session()
 searchLock = threading.Lock()  # tracemalloc in @measured is process-global: one search at a time
 
@@ -67,17 +68,17 @@ def checkCell(value) -> tuple[int, int]:
     return (r, c)
 
 
-@app.get("/health")
+@router.get("/health")
 def health():
     return {"status": "ok", "stamp": stampLine}
 
 
-@app.get("/instance")
+@router.get("/instance")
 def instance():
     return session.payload()
 
 
-@app.post("/params")
+@router.post("/params")
 def setParams(req: ParamsRequest):
     try:
         session.update(req.overrides)
@@ -86,13 +87,13 @@ def setParams(req: ParamsRequest):
     return session.payload()
 
 
-@app.post("/params/reset")
+@router.post("/params/reset")
 def resetParams():
     session.reset()
     return session.payload()
 
 
-@app.post("/mode")
+@router.post("/mode")
 def setMode(req: ModeRequest):
     try:
         session.setMode(req.mode)
@@ -101,7 +102,7 @@ def setMode(req: ModeRequest):
     return session.payload()
 
 
-@app.post("/plan")
+@router.post("/plan")
 def plan(req: PlanRequest):
     if req.algorithm not in algorithms:
         raise badRequest(f"unknown algorithm {req.algorithm!r}")
@@ -185,7 +186,7 @@ def startSim(req: SimStartRequest):
     return simId, sim
 
 
-@app.post("/sim/start")
+@router.post("/sim/start")
 def simStart(req: SimStartRequest):
     simId, sim = startSim(req)
     return {
@@ -197,7 +198,7 @@ def simStart(req: SimStartRequest):
     }
 
 
-@app.post("/sim/step")
+@router.post("/sim/step")
 def simStep(req: SimStepRequest):
     if not 1 <= req.steps <= 50:
         raise badRequest("steps must be between 1 and 50")
@@ -211,7 +212,7 @@ def simStep(req: SimStepRequest):
     return {"simId": req.simId, "frames": frames, "stamp": stampLine}
 
 
-@app.post("/sim/run")
+@router.post("/sim/run")
 def simRun(req: SimStartRequest):
     simId, sim = startSim(req)
     frames = [sim.initialFrame()]
@@ -225,3 +226,6 @@ def simRun(req: SimStartRequest):
         "frames": frames,
         "stamp": stampLine,
     }
+
+
+app.include_router(router)

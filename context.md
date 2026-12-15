@@ -153,7 +153,7 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
 | `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
-| `frontend/` | React + three.js (in progress) |
+| `frontend/` | React dashboard shell with stamped canvas grid, A* route, and operations panels |
 
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
@@ -171,5 +171,5 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
+| 7 Frontend | R5 dashboard shell implemented for the generated grid. Live schedule, risk, rival and dispatcher data, real-city visuals and search animation remain open. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

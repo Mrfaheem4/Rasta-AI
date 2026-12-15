@@ -33,6 +33,18 @@ Run the API (FastAPI) for the frontend:
 .venv\Scripts\python.exe -m uvicorn api.Server:app --port 8000
 ```
 
+## Dashboard
+
+With the API running on port 8000, start the React dashboard in a second terminal.
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite. Select **Plan A* route** to draw the route and show its cost and expanded nodes. The grid uses the generated instance and its group stamp. Run `npm run build` from `frontend/` to check the production build.
+
 ## Layout
 | Folder | Contents |
 |---|---|
