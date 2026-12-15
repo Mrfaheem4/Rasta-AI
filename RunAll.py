@@ -20,6 +20,7 @@ modules = [
     "experiments.ScenarioExperiments",
     "experiments.GameExperiments",
     "experiments.RiskExperiments",
+    "experiments.BnExperiments",
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]

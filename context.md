@@ -180,6 +180,16 @@ Run `python -m experiments.RiskExperiments` to regenerate 2,000 seeded trips and
 - Rush hour follows slots 2–3 and 7–8. Congestion is high when background load uniformly sampled from [0, 1) plus 0.25 for rain and 0.42 each for rush hour and a public event reaches 1. High congestion multiplies road entry costs by 1.6.
 - These probabilities and effects are simulation assumptions. They are recorded here so the learned CPTs can be reproduced and interpreted.
 
+### R2 Bayesian network
+
+Run `python -m experiments.BnExperiments` after generating the R1 dataset. The experiment writes stamped CPT and query CSVs and a network figure.
+Weather, rush hour, and public events raise the simulated congestion score, so all three point to Congestion.
+Congestion raises road entry costs and can put a trip over budget, so Congestion points to Delay.
+Weather also points directly to Delay because rain raises slip probability even at the same congestion level.
+Sensor outages point to Delay because local detours or waiting consume travel budget. They do not affect the congestion score.
+We estimate every conditional probability table by counting R1 trip outcomes and adding one pseudo-count per outcome in every parent configuration.
+Given high congestion, the model estimates a 30.30% chance of a public event. With confirmed rush hour, that estimate falls to 21.87%, since rush hour can account for some of the congestion.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -198,4 +208,5 @@ Run `python -m experiments.RiskExperiments` to regenerate 2,000 seeded trips and
 | 6 LLM tools (D) | done; model download about 50% |
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
+| R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
