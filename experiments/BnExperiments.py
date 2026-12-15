@@ -3,6 +3,7 @@ from itertools import product
 import matplotlib.pyplot as plt
 from pgmpy.inference import VariableElimination
 
+from experiments.SamplingExperiments import samplingStudy
 from experiments.Stamp import printTable, readCsv, saveFigure, writeCsv
 from risk.BayesNet import buildModel, estimateCpts, parentAssignments, parents, states
 
@@ -98,6 +99,8 @@ def main():
     printTable("Exact Bayesian queries", queryHeader, results)
     writeCsv("bn_queries.csv", queryHeader, results)
     plotNetwork()
+    network = {"parents": parents, "states": states, "cpts": cpts}
+    samplingStudy(network, queries, [probability for _, probability in results[: len(queries)]])
 
 
 if __name__ == "__main__":

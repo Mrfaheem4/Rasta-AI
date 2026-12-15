@@ -190,6 +190,14 @@ Sensor outages point to Delay because local detours or waiting consume travel bu
 We estimate every conditional probability table by counting R1 trip outcomes and adding one pseudo-count per outcome in every parent configuration.
 Given high congestion, the model estimates a 30.30% chance of a public event. With confirmed rush hour, that estimate falls to 21.87%, since rush hour can account for some of the congestion.
 
+### R3 rejection sampling
+
+The Bayesian experiment draws from the learned CPTs in topological order and compares the five exact answers with 1,000, 10,000 and 100,000 prior draws per seed.
+Only draws matching every evidence value enter the estimate. An estimate with zero matches is undefined and is excluded from the error average. The table reports how many seeds yielded estimates.
+The error depends on the accepted sample count and typically shrinks as its inverse square root.
+Sensor outages are rare in the fitted network, so this query discards roughly 93% of its draws.
+The stamped CSV reports mean absolute error and its 95% Student t interval across ten independent seeds.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -209,4 +217,5 @@ Given high congestion, the model estimates a 30.30% chance of a public event. Wi
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
+| R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
