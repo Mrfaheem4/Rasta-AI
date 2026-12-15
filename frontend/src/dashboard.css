@@ -32,3 +32,18 @@ canvas { display: block; width: 100%; height: auto; background: #111c1c; border-
 .panel p { margin-top: .4rem; line-height: 1.45; }
 [role="alert"] { color: #ffc1b1; margin-top: .5rem; }
 @media (max-width: 760px) { .dashboard { grid-template-columns: 1fr; } }
+
+.riskPanel { display: grid; gap: .8rem; }
+.riskField { display: grid; gap: .35rem; color: #c0d1c9; font-size: .85rem; }
+.riskField strong { color: #bdf67c; }
+.riskField input[type="range"] { width: 100%; accent-color: #bdf67c; }
+.riskField select { font: inherit; color: inherit; background: #23342f; border: 1px solid #40544d; padding: .5rem; border-radius: 6px; }
+.riskCheckbox { display: flex; gap: .45rem; align-items: center; font-size: .85rem; }
+.riskCheckbox input { accent-color: #bdf67c; }
+.routeChoices { display: flex; flex-wrap: wrap; gap: .35rem; }
+.routeCosts { border-collapse: collapse; width: 100%; font-size: .79rem; font-variant-numeric: tabular-nums; }
+.routeCosts td, .routeCosts th { text-align: right; padding: .45rem .3rem; border-top: 1px solid #40544d; }
+.routeCosts th:first-child { text-align: left; }
+.routeCosts tr[data-selected="true"] { color: #bdf67c; }
+.riskScale { display: flex; gap: .55rem; align-items: center; margin: .6rem 0; color: #c0d1c9; font-size: .75rem; }
+.riskScale div { width: 6rem; height: .55rem; border-radius: .25rem; background: linear-gradient(90deg, #2384f0, #49e43a, #f43720); }

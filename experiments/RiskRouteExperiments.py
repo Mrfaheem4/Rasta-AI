@@ -4,25 +4,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from experiments.Stamp import printTable, saveFigure, writeCsv
-from risk.RiskMap import riskCostMap, riskMap
+from risk.RiskMap import applyRiskCosts, riskMap, routeCosts
 from world.Planner import Planner, plan
 from world.World import World
-
-
-def routeCosts(world, result, adjusted, risk):
-    plain, weighted = 0.0, 0.0
-    probabilities = []
-    for source, target, action in zip(result.path[:-1], result.path[1:], result.actions, strict=True):
-        cell = target[0]
-        baseCost = next(
-            cost
-            for name, destination, cost in world.neighbors(source[0])
-            if name == action and destination == cell
-        )
-        plain += baseCost
-        weighted += baseCost if action == "teleport" else adjusted[cell]
-        probabilities.append(risk[cell])
-    return plain, weighted, float(np.mean(probabilities))
 
 
 def plotRoutes(risk, example, slot):
@@ -59,7 +43,7 @@ def routeStudy(instance):
     slot = min(2, instance.project.horizonSlots - 1)
     evidence = {"publicEvent": True}
     risk = riskMap(instance, slot, evidence)
-    adjusted = riskCostMap(instance, slot, evidence)
+    adjusted = applyRiskCosts(instance, risk)
     world = World(instance)
     rng = np.random.default_rng(int(instance.instanceId, 16))
     cells = sorted(Planner(world).distancesTo(instance.start))

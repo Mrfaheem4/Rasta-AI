@@ -80,6 +80,7 @@ class Session:
         return {
             "stamp": stampLine,
             "mode": self.mode,
+            "horizonSlots": inst.project.horizonSlots,
             **extra,
             "members": [{"name": name, "cmsId": cms} for name, cms in members],
             "instanceId": inst.instanceId,

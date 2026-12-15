@@ -10,13 +10,17 @@ import "./dashboard.css";
 
 const panels = { Schedule: SchedulePanel, Risk: RiskPanel, Rival: RivalPanel, Dispatcher: DispatcherPanel };
 
-async function request(path, body) {
-  const response = await fetch("/api" + path, body === undefined ? undefined : {
+async function request(path, body, signal) {
+  const response = await fetch("/api" + path, body === undefined ? { signal } : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
-  if (!response.ok) throw new Error("The API returned HTTP " + response.status + ".");
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    throw new Error(typeof payload?.detail === "string" ? payload.detail : "The API returned HTTP " + response.status + ".");
+  }
   return response.json();
 }
 
@@ -29,6 +33,10 @@ function App() {
   const [planError, setPlanError] = useState("");
   const [panel, setPanel] = useState("Schedule");
   const Panel = panels[panel];
+  const [riskView, setRiskView] = useState({});
+  const activeRisk = panel === "Risk" ? riskView : {};
+  const visiblePlan = panel === "Risk" ? activeRisk.route : plan;
+  const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
 
   async function loadInstance() {
     setLoading(true);
@@ -70,25 +78,25 @@ function App() {
           <section className="card mapCard" aria-labelledby="map-title">
             <div className="cardHeader"><div><h2 id="map-title">Delivery grid</h2>
               <span className="muted">{instance.rows} × {instance.cols} cells · {instance.stops.length} stops</span>
-            </div><button className="planButton" disabled={planning} onClick={planRoute}>
+            </div>{panel !== "Risk" && <button className="planButton" disabled={planning} onClick={planRoute}>
               {planning ? "Planning…" : "Plan A* route"}
-            </button></div>
+            </button>}</div>
             {instance.demoNote && <p className="muted">{instance.demoNote}</p>}
-            <MapView instance={instance} routes={plan?.found ? [plan.path] : []} />
+            <MapView instance={instance} routes={visiblePath ? [visiblePath] : []} risk={activeRisk.grid} routeLabel={activeRisk.routeLabel} />
             <div className="metrics" role="status">
-              <div><span>Route cost</span><strong>{plan?.found ? plan.cost : "—"}</strong></div>
-              <div><span>Nodes expanded</span><strong>{plan?.nodesExpanded ?? "—"}</strong></div>
+              <div><span>Route cost</span><strong>{visiblePath ? (visiblePlan.baseCost ?? visiblePlan.cost) : "—"}</strong></div>
+              <div><span>Nodes expanded</span><strong>{visiblePlan?.nodesExpanded ?? "—"}</strong></div>
             </div>
-            {plan && !plan.found && <p role="status">No route could reach all stops.</p>}
-            {planError && <p role="alert">{planError}</p>}
+            {panel !== "Risk" && plan && !plan.found && <p role="status">No route could reach all stops.</p>}
+            {panel !== "Risk" && planError && <p role="alert">{planError}</p>}
           </section>
           <aside className="card operations">
             <h2>Operations</h2>
             <nav aria-label="Operations panels">
               {Object.keys(panels).map((name) => <button key={name} type="button"
-                aria-pressed={panel === name} onClick={() => setPanel(name)}>{name}</button>)}
+                aria-pressed={panel === name} onClick={() => { if (panel !== name) { setRiskView({}); setPanel(name); } }}>{name}</button>)}
             </nav>
-            <Panel />
+            <Panel instance={instance} onView={setRiskView} request={request} />
           </aside>
         </div>}
       </main>

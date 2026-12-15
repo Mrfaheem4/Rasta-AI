@@ -25,7 +25,7 @@ function marker(context, cell, label, color) {
   context.fillText(label, x, y);
 }
 
-export function MapView({ instance, routes }) {
+export function MapView({ instance, routes, risk, routeLabel }) {
   const canvas = useRef(null);
   const [hover, setHover] = useState(null);
   const { rows, cols, grid, tunnels, start, stops, terrainCost } = instance;
@@ -34,6 +34,12 @@ export function MapView({ instance, routes }) {
     const context = canvas.current.getContext("2d");
     grid.forEach((cells, row) => cells.forEach((value, col) => {
       context.fillStyle = (terrain[value] ?? obstacle)[1];
+      context.fillRect(col * cellSize, row * cellSize, cellSize - 1, cellSize - 1);
+    }));
+
+    risk?.forEach((cells, row) => cells.forEach((probability, col) => {
+      if (probability === null) return;
+      context.fillStyle = "hsla(" + (210 - 210 * probability) + ", 88%, 52%, 0.68)";
       context.fillRect(col * cellSize, row * cellSize, cellSize - 1, cellSize - 1);
     }));
 
@@ -66,7 +72,7 @@ export function MapView({ instance, routes }) {
     tunnels.forEach((pair) => pair.forEach((cell) => marker(context, cell, "↔", tunnelColor)));
     marker(context, start, "D", "#a6f2e4");
     stops.forEach((cell, index) => marker(context, cell, index + 1, "#ffdd98"));
-  }, [grid, routes, start, stops, tunnels]);
+  }, [grid, risk, routes, start, stops, tunnels]);
 
   function inspect(event) {
     const bounds = canvas.current.getBoundingClientRect();
@@ -76,23 +82,27 @@ export function MapView({ instance, routes }) {
   }
 
   const selectedTerrain = hover && (terrain[grid[hover[0]][hover[1]]] ?? obstacle)[0];
+  const cellRisk = hover && risk?.[hover[0]][hover[1]];
 
   return (
     <figure>
       <canvas ref={canvas} width={cols * cellSize} height={rows * cellSize} onPointerMove={inspect}
         onPointerLeave={() => setHover(null)} role="img"
-        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes"} />
+        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "")} />
       <figcaption>
         <ul className="legend">
           {[...terrain, obstacle, ["tunnel", tunnelColor], ["depot", "#a6f2e4"], ["stop", "#ffdd98"],
-            ...routes.map((_, index) => [routes.length === 1 ? "A* route" : "Route " + (index + 1),
+            ...routes.map((_, index) => [routes.length === 1 ? (routeLabel ?? "A* route") : "Route " + (index + 1),
               routeColors[index % routeColors.length]])].map(([label, color]) => (
             <li key={label}><span style={{ backgroundColor: color }} />{label}</li>
           ))}
         </ul>
+        {risk && <div className="riskScale" aria-label="Delay probability legend">
+          <span>0%</span><div /><span>100% chance of delay</span>
+        </div>}
         <div className="cellInfo">{hover
           ? "(" + hover.join(", ") + ") · " + selectedTerrain + " · " +
-            (selectedTerrain === "obstacle" ? "Impassable" : "Entry cost " + terrainCost[selectedTerrain])
+            (selectedTerrain === "obstacle" ? "Impassable" : "Entry cost " + terrainCost[selectedTerrain]) + (typeof cellRisk === "number" ? " · Delay risk " + Math.round(cellRisk * 100) + "%" : "")
           : "Point at a cell to inspect its terrain and entry cost."}</div>
       </figcaption>
     </figure>

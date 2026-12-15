@@ -230,4 +230,4 @@ def simRun(req: SimStartRequest):
 
 
 app.include_router(router)
-app.include_router(riskRouter(lambda: session.instance))
+app.include_router(riskRouter(lambda: session.instance, searchLock))

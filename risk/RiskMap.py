@@ -51,11 +51,30 @@ def riskMap(instance, slot, evidence=None):
 
 
 def riskCostMap(instance, slot, evidence=None):
+    return applyRiskCosts(instance, riskMap(instance, slot, evidence))
+
+
+def applyRiskCosts(instance, risk):
     weight = instance.project.riskLambda
     if not math.isfinite(weight) or weight < 0:
         raise ValueError("risk weight must be finite and non-negative")
     base = buildCostMap(instance.grid, instance.terrainCost)
-    risk = riskMap(instance, slot, evidence)
     free = np.isfinite(base)
     base[free] *= 1 + weight * risk[free]
     return base
+
+
+def routeCosts(world, result, adjusted, risk):
+    plain, weighted = 0.0, 0.0
+    probabilities = []
+    for source, target, action in zip(result.path[:-1], result.path[1:], result.actions, strict=True):
+        cell = target[0]
+        baseCost = next(
+            cost
+            for name, destination, cost in world.neighbors(source[0])
+            if name == action and destination == cell
+        )
+        plain += baseCost
+        weighted += baseCost if action == "teleport" else adjusted[cell]
+        probabilities.append(risk[cell])
+    return plain, weighted, float(np.mean(probabilities))

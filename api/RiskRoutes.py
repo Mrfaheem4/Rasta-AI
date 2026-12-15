@@ -4,14 +4,16 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 
 from core.Config import stampLine
-from risk.RiskMap import riskMap
+from risk.RiskMap import applyRiskCosts, riskMap, routeCosts
+from world.Planner import plan
 from world.Regions import regionOf
+from world.World import World
 
 Region = Literal["north", "south", "east", "west", "centre"]
 Weather = Literal["clear", "rain"]
 
 
-def riskRouter(getInstance):
+def riskRouter(getInstance, searchLock):
     router = APIRouter(prefix="/risk")
 
     def calculate(slot, weather, publicEvent, sensorOutage):
@@ -33,7 +35,16 @@ def riskRouter(getInstance):
             ) from error
         except ValueError as error:
             raise HTTPException(400, str(error)) from error
-        return grid, {"slot": slot, "lambda": instance.project.riskLambda, "stamp": stampLine}
+        return (
+            instance,
+            grid,
+            {
+                "slot": slot,
+                "horizonSlots": instance.project.horizonSlots,
+                "lambda": instance.project.riskLambda,
+                "stamp": stampLine,
+            },
+        )
 
     @router.get("")
     def grid(
@@ -42,7 +53,7 @@ def riskRouter(getInstance):
         publicEvent: bool | None = None,
         sensorOutage: bool | None = None,
     ):
-        values, metadata = calculate(slot, weather, publicEvent, sensorOutage)
+        _, values, metadata = calculate(slot, weather, publicEvent, sensorOutage)
         return {**metadata, "risk": np.where(np.isfinite(values), values, None).tolist()}
 
     @router.get("/query")
@@ -53,7 +64,7 @@ def riskRouter(getInstance):
         publicEvent: bool | None = None,
         sensorOutage: bool | None = None,
     ):
-        grid, metadata = calculate(slot, weather, publicEvent, sensorOutage)
+        _, grid, metadata = calculate(slot, weather, publicEvent, sensorOutage)
         probabilities = [
             grid[row, col]
             for row, col in np.argwhere(np.isfinite(grid))
@@ -67,5 +78,36 @@ def riskRouter(getInstance):
             "delayProbability": float(np.mean(probabilities)),
             "cells": len(probabilities),
         }
+
+    @router.get("/routes")
+    def routes(
+        slot: int,
+        stop: int | None = None,
+        weather: Weather | None = None,
+        publicEvent: bool | None = None,
+        sensorOutage: bool | None = None,
+    ):
+        instance, risk, metadata = calculate(slot, weather, publicEvent, sensorOutage)
+        if stop is not None and not 1 <= stop <= len(instance.stops):
+            raise HTTPException(400, "Stop is outside the delivery list")
+        goals = instance.stops if stop is None else (instance.stops[stop - 1],)
+        adjusted = applyRiskCosts(instance, risk)
+        world = World(instance)
+        with searchLock:
+            plain = plan(instance, instance.start, goals)
+            riskAware = plan(instance, instance.start, goals, adjusted)
+
+        results = {}
+        for name, result in (("plain", plain), ("riskAware", riskAware)):
+            if not result.found:
+                raise HTTPException(422, "No route reaches the selected delivery stops")
+            baseCost, riskAdjustedCost, _ = routeCosts(world, result, adjusted, risk)
+            results[name] = {
+                "path": [state[0] for state in result.path],
+                "baseCost": baseCost,
+                "riskAdjustedCost": riskAdjustedCost,
+                "nodesExpanded": result.nodesExpanded,
+            }
+        return {**metadata, **results}
 
     return router

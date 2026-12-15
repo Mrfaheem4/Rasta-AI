@@ -224,7 +224,7 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend | R5 dashboard shell implemented for the generated grid. Live schedule, risk, rival and dispatcher data, real-city visuals and search animation remain open. |
+| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. Live schedule, fleet-day playback and dispatcher endpoints are pending. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
