@@ -168,7 +168,7 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
 | `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
-| `frontend/` | React + three.js (in progress) |
+| `frontend/` | React dashboard shell with stamped canvas grid, A* route, and operations panels |
 
 ### R1 risk trip simulation
 
@@ -224,7 +224,7 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
+| 7 Frontend | R5 dashboard shell implemented for the generated grid. Live schedule, risk, rival and dispatcher data, real-city visuals and search animation remain open. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
