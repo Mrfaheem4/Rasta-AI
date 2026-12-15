@@ -1,0 +1,61 @@
+import csv
+import math
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+from pgmpy.inference import VariableElimination
+
+from risk.BayesNet import buildModel, estimateCpts, states
+from risk.TripSimulator import rushSlots
+from world.CostMap import buildCostMap
+from world.Regions import regionOf
+
+tripData = Path(__file__).resolve().parents[1] / "outputs" / "bn_runs.csv"
+
+
+@lru_cache(maxsize=1)
+def loadInference(path, modifiedTime, size):
+    with path.open(encoding="utf-8", newline="") as handle:
+        rows = csv.DictReader(line for line in handle if not line.startswith("#"))
+        return VariableElimination(buildModel(estimateCpts(rows)))
+
+
+@lru_cache(maxsize=128)
+def delayProbability(inference, evidence):
+    query = inference.query(["delay"], evidence=dict(evidence), show_progress=False)
+    return float(query.get_value(delay="True"))
+
+
+def riskMap(instance, slot, evidence=None):
+    if not 0 <= slot < instance.project.horizonSlots:
+        raise ValueError("slot is outside the scheduling horizon")
+    supplied = {name: str(value) for name, value in (evidence or {}).items()}
+    allowed = {"weather", "publicEvent", "sensorOutage"}
+    for name, value in supplied.items():
+        if name not in allowed or value not in states[name]:
+            raise ValueError(f"invalid risk evidence: {name}={value!r}")
+
+    file = tripData.stat()
+    inference = loadInference(tripData, file.st_mtime_ns, file.st_size)
+    risk = np.full(instance.grid.shape, np.nan)
+    for row, col in np.argwhere(instance.grid >= 0):
+        cell = (int(row), int(col))
+        cellEvidence = {**supplied, "rushHour": str(slot in rushSlots)}
+        if regionOf(cell) != "centre":
+            cellEvidence["publicEvent"] = "False"
+        if instance.grid[cell] in (2, 3):
+            cellEvidence["congestion"] = "high"
+        risk[cell] = delayProbability(inference, tuple(sorted(cellEvidence.items())))
+    return risk
+
+
+def riskCostMap(instance, slot, evidence=None):
+    weight = instance.project.riskLambda
+    if not math.isfinite(weight) or weight < 0:
+        raise ValueError("risk weight must be finite and non-negative")
+    base = buildCostMap(instance.grid, instance.terrainCost)
+    risk = riskMap(instance, slot, evidence)
+    free = np.isfinite(base)
+    base[free] *= 1 + weight * risk[free]
+    return base

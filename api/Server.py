@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from algo import aStar, bfs, dls, greedy, ids, ucs
+from api.RiskRoutes import riskRouter
 from api.Session import Session
 from api.SimSession import SimSession
 from core.Config import stampLine
@@ -225,3 +226,6 @@ def simRun(req: SimStartRequest):
         "frames": frames,
         "stamp": stampLine,
     }
+
+
+app.include_router(riskRouter(lambda: session.instance))

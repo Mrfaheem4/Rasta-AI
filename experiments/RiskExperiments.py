@@ -5,6 +5,7 @@ from dataclasses import asdict, fields
 import numpy as np
 
 from core.Instance import Instance
+from experiments.RiskRouteExperiments import routeStudy
 from experiments.Stamp import printTable, writeCsv
 from fleet.FleetCsp import slotCost
 from risk.TripSimulator import Trip, TripSimulator
@@ -37,6 +38,9 @@ def main(quick=False):
     printTable(
         "Risk marginals and observed delays", ["variable", "value", "count", "frequency", "P(delay)"], summary
     )
+
+    if not quick:
+        routeStudy(instance)
 
 
 if __name__ == "__main__":

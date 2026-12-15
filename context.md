@@ -198,6 +198,16 @@ The error depends on the accepted sample count and typically shrinks as its inve
 Sensor outages are rare in the fitted network, so this query discards roughly 93% of its draws.
 The stamped CSV reports mean absolute error and its 95% Student t interval across ten independent seeds.
 
+### R4 risk-aware routes
+
+A full run of `python -m experiments.RiskExperiments` regenerates the fitted input data and compares five changed routes over the slot-2 delay map.
+The map queries the Bayesian network with rush hour from the slot and high congestion evidence for mud and ford. Outside the centre, public event evidence is false. In the centre it can be supplied explicitly or inferred.
+Each traversable cell's entry cost is multiplied by 1 + λ P(delay), with λ equal to 1.51 by default. Obstacles stay impassable and teleport actions keep their fixed cost.
+A* rebuilds its reverse distances and MST bound on the adjusted costs. The original distances would still give a lower bound because no edge becomes cheaper.
+GET /risk returns the grid with null obstacles. GET /risk/query averages traversable cells in the requested region. Both accept optional weather, public event, and sensor outage evidence.
+The route comparison reports mean cell delay probability as exposure along the route. It is an average of trip-model probabilities associated with route cells.
+Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -218,4 +228,5 @@ The stamped CSV reports mean absolute error and its 95% Student t interval acros
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
+| R4 Risk-aware costs | Implemented heat map, region query, planner cost override and five route comparisons. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
