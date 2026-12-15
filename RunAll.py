@@ -19,6 +19,7 @@ modules = [
     "experiments.RouteExperiments",
     "experiments.ScenarioExperiments",
     "experiments.GameExperiments",
+    "experiments.RiskExperiments",
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]

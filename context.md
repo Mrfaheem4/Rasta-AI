@@ -170,6 +170,16 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `docs/` | PartA.md |
 | `frontend/` | React + three.js (in progress) |
 
+### R1 risk trip simulation
+
+Run `python -m experiments.RiskExperiments` to regenerate 2,000 seeded trips and the stamped `outputs/bn_runs.csv`. Use `--quick` for 300 trips. Each run samples a daily parcel and a slot, then follows an exact single-destination route with the current cell costs. A trip is delayed when its accumulated movement cost crosses its parcel's window length multiplied by the slot cost. The simulator ends the trip at that point because subsequent movement cannot reverse the outcome.
+
+- Rain probability is 0.25, representing occasional wet trips. Rain adds 0.10 to the one-parcel slip probability.
+- Public events have probability 0.30 in the centre and 0.08 outside it, reflecting the concentration of venues.
+- Sensor outage probability is 0.08, making outages infrequent while supplying observations for the CPT. An outage closes the next planned cell for three moves. The van waits if the temporary closure cuts off the destination.
+- Rush hour follows slots 2–3 and 7–8. Congestion is high when background load uniformly sampled from [0, 1) plus 0.25 for rain and 0.42 each for rush hour and a public event reaches 1. High congestion multiplies road entry costs by 1.6.
+- These probabilities and effects are simulation assumptions. They are recorded here so the learned CPTs can be reproduced and interpreted.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -187,4 +197,5 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
+| R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
