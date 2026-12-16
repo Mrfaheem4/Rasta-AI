@@ -6,8 +6,8 @@ We simulated 2,000 one-parcel trips on instance \texttt{9dc56812}. A trip sample
 
 The network has six variables (Fig.~\ref{fig:rasta-bn}). Weather, rush hour, and public events feed into congestion. Congestion affects delay through higher road entry costs. Weather also affects delay directly through slippage, and sensor outages affect delay through detours or waiting. We count each outcome within each parent configuration and apply Laplace smoothing, yielding
 \[
- P(X=x\mid\boldsymbol{\pi}) =
- \frac{N(x,\boldsymbol{\pi})+1}{N(\boldsymbol{\pi})+|X|}.
+ P(X=x\mid\pi) =
+ \frac{N(x,\pi)+1}{N(\pi)+|X|}.
 \]
 The fitted tables describe the project simulator under its specified priors and movement rules. For example, the fitted probability of high congestion given clear weather, rush hour and no public event is 44.57\%. The full tables are exported to \texttt{bn\_cpts.csv}.
 
