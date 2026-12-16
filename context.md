@@ -166,7 +166,7 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `game/` | RivalGame, Evaluation, MoveOrdering, Policies, Episode |
 | `llm/` | Tools, Validation, Requests, Dispatcher |
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
-| `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
+| `experiments/` | Route, Scenario, Game, World experiments and Plots; Stats (`meanCi`: 95% t interval for any n, `wilson`: 95% interval for rates) shared by every experiment; every output is stamped |
 | `docs/` | PartA.md |
 | `frontend/` | React + three.js (in progress) |
 
@@ -188,3 +188,4 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 6 LLM tools (D) | done; model download about 50% |
 | 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
+| S3 Stats helper | done: `experiments/Stats.py`; Scenario and Game experiments import it; game mean ± CI now use t instead of 1.96 |
