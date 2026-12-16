@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from algo import aStar, bfs, dls, greedy, ids, ucs
+from api.FleetRoutes import fleetRouter
 from api.RiskRoutes import riskRouter
 from api.ScheduleRoutes import scheduleRouter
 from api.Session import Session
@@ -233,3 +234,4 @@ def simRun(req: SimStartRequest):
 app.include_router(router)
 app.include_router(riskRouter(lambda: session.instance, searchLock))
 app.include_router(scheduleRouter(lambda: session.instance))
+app.include_router(fleetRouter(lambda: session.instance, searchLock))

@@ -29,7 +29,7 @@ python RunAll.py --quick --no-llm --set riskLambda=2.5 --output-dir outputs/viva
 - Quick runs use two-stop route and scenario workloads, short rival episodes, 300 risk trips and three CSP seeds. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
 - `--set FIELD=VALUE` accepts repeatable instance overrides. Quote collections in the shell. `run_instance.csv` records the fleet size, risk weight and disruption settings used.
 - The runner writes per-module status and timing to `run_summary.csv` and audits the group stamp on generated CSVs and figures. Tables also print the stamp.
-- World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet-day, configuration comparison and model evaluation coverage depend on the corresponding modules being integrated.
+- World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet writes seeded round-robin day results. Integrated configuration comparison and model evaluation are still pending.
 - Figures are written as PNG under each run directory's `figures/` subdirectory.
 - The city map for the frontend is built by `world.CityMap.buildCityMap()` from `data/osm/raw.json` (not committed).
 
@@ -53,6 +53,10 @@ Open the URL printed by Vite. Select **Plan A* route** to draw the route and sho
 ### Risk panel
 
 Generate the trip dataset from the repository root with `python -m experiments.RiskExperiments`. In the dashboard, open **Risk**, adjust the slot, and compare the plain and risk-aware route for all stops or one stop. The table scores both routes under both cost models. Set `RASTA_API_URL` before starting Vite if the API runs on a different local port.
+
+### Fleet day
+
+GET /day uses the strict CSP schedule and reports empty domains when it cannot schedule the day. GET /day?mode=roundRobin&seed=0 runs the baseline. It returns vehicle and rival positions, events, delivery outcomes and day metrics. POST /day/step accepts the same mode and seed together with a zero-based frame index. The baseline ignores delivery windows when dispatching and still counts outcomes against those windows. Vans carry unfinished loads into the next slot. Risk-aware routing can change paths while actual movement still consumes the original terrain cost. Use python -m experiments.FleetExperiments to regenerate the stamped three-seed baseline CSV.
 
 ## Layout
 | Folder | Contents |

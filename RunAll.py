@@ -25,6 +25,7 @@ modules = [
     "experiments.CspExperiments",
     "experiments.RiskExperiments",
     "experiments.BnExperiments",
+    "experiments.FleetExperiments",
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]

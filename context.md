@@ -234,7 +234,7 @@ The model still uses the team's original slot-budget rule.
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. Fleet-day playback and dispatcher endpoints are pending. |
+| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. Fleet-day API is available. Dashboard fleet-day playback and dispatcher integration are pending. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
@@ -244,5 +244,6 @@ The model still uses the team's original slot-budget rule.
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
 | A4 Min-conflicts | Seeded local repair, fixed assignments, conflict reporting and five-seed stress comparison implemented. |
 | A5 CSP experiments | Ten-seed daily and stress comparisons, scaling plot and feasible backtracking ablation are reproducible. |
-| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. Fleet-day, integrated configuration comparison and model evaluation are pending. |
+| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline is registered. Integrated configuration comparison and model evaluation are pending. |
+| F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 disruptions remain open. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
