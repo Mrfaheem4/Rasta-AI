@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 
+from algo.TourCost import minimumTourCost
 from world.Planner import Planner
 from world.World import World
 
@@ -79,7 +80,11 @@ class FleetCsp:
                 total += self.planner.cost(current, target)
                 remaining.remove(target)
                 current = target
-            self.routeCosts[targets] = total + self.planner.cost(current, self.depot)
+            total += self.planner.cost(current, self.depot)
+            # A greedy overrun alone cannot prove infeasibility during forward checking.
+            if total > self.slotBudget:
+                total = minimumTourCost(self.depot, targets, self.planner.cost)
+            self.routeCosts[targets] = total
         return self.routeCosts[targets]
 
     def conflicts(self, variable, value, assignment):

@@ -7,7 +7,7 @@ The variables are parcel IDs, with 47 variables on the daily instance and 128 on
 | a | Parcel | The slot is at least the window start and below its exclusive end. | A2 |
 | b | Parcel and vehicle | The vehicle must support the parcel class. | A2 |
 | c | Vehicle and slot | One vehicle load has at most the configured capacity. | D1 |
-| d | Vehicle and slot | A depot-to-stops-to-depot tour must fit one slot. The tour uses nearest-neighbour ordering with exact directed cell costs. A solo round-trip lower bound removes impossible domain values. | D2 |
+| d | Vehicle and slot | A depot-to-stops-to-depot tour must fit one slot. The model uses nearest-neighbour ordering as a quick upper bound with exact directed cell costs. If that tour exceeds the budget, a subset search checks the minimum tour before pruning the value. A solo round-trip lower bound removes impossible domain values. | D2 |
 | e | Slot | At most the configured number of vans may load. A closed depot has no available bays. | D6 |
 | f | Vehicle and slot | At most four assigned parcels may have destinations within Manhattan distance six of the rival home. | D5, parcel theft |
 
@@ -20,3 +20,11 @@ For instance `9dc56812`, the D2 percentile rule produces a 130-unit slot. The sh
 The team needs to choose whether tours can span slots, whether vehicles can finish a slot away from the depot, or whether to change the slot-budget rule. The model currently follows the written A2 rule.
 
 Run `python -m fleet.FleetCsp` to verify the six constraints on a small fixture. Run `python -m world.Parcels` to reproduce the stamped parcel summaries.
+
+## Backtracking and API
+
+The solver chooses the variable with the fewest remaining values, preferring the greatest remaining degree on ties. It visits values with the most remaining choices for neighbors first. Forward checking prunes neighbor domains on each branch, leaving the caller's domains and fixed assignments intact.
+
+The stamped GET /schedule endpoint reports feasible, infeasible, or limit status. An infeasible response includes the IDs of parcels with no legal domain and the slot budget. A feasible response contains the vehicle and slot for each parcel. An infeasible or limited run has null assignments. Assignments tried counts candidates explored after forward checking. Runtime measures the solver only.
+
+The scheduler accepts fixed assignments, unavailable vehicle-slot pairs, and closed depot slots. Disruption-triggered rescheduling and late deferral still need fleet simulation state and an agreed travel-budget rule.

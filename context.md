@@ -224,11 +224,12 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. Live schedule, fleet-day playback and dispatcher endpoints are pending. |
+| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. Fleet-day playback and dispatcher endpoints are pending. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
 | R4 Risk-aware costs | Implemented heat map, region query, planner cost override and five route comparisons. |
 | A1 Fleet inputs | Seeded daily, stress and rush parcels plus shared schedule types. |
 | A2 Fleet CSP | Six constraints implemented. The 130-unit slot leaves 39 daily parcels with empty domains. See docs/CspModel.md. |
+| A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
