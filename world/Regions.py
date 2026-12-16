@@ -6,3 +6,8 @@ def regionOf(cell):
     if abs(dr) >= abs(dc):
         return "north" if dr < 0 else "south"
     return "west" if dc < 0 else "east"
+
+
+def cellsIn(region, shape=(39, 39)):
+    rows, cols = shape
+    return tuple((row, col) for row in range(rows) for col in range(cols) if regionOf((row, col)) == region)
