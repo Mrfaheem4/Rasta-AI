@@ -110,5 +110,23 @@ def main():
         print("saved", saveFigure(make(), name))
 
 
+def cspScaling(summary, methods):
+    fig, ax = plt.subplots(figsize=(8, 4.5), layout="constrained")
+    for method in methods:
+        rows = [row for row in summary if row[1] == method]
+        sizes, means, intervals = ([row[index] for row in rows] for index in (0, 4, 5))
+        lower = [min(mean * 0.99, ci) for mean, ci in zip(means, intervals, strict=True)]
+        ax.errorbar(sizes, means, yerr=[lower, intervals], marker="o", capsize=3, label=method)
+    ax.set(
+        xlabel="Parcels",
+        ylabel="Solver seconds (log scale)",
+        yscale="log",
+        title="Fleet scheduler runtime on generated days",
+    )
+    ax.legend()
+    fig.get_layout_engine().set(rect=(0, 0.07, 1, 0.93))
+    return fig
+
+
 if __name__ == "__main__":
     main()

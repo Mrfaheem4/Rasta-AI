@@ -12,14 +12,14 @@ class BacktrackResult:
     limitHit: bool
 
 
-def backtrack(problem: CspProblem, fixed=None, limit=None):
+def backtrack(problem: CspProblem, fixed=None, limit=None, *, guided=True):
     """Solve a CSP by MRV, degree tie-breaking, LCV and forward checking."""
     if limit is not None and limit < 0:
         raise ValueError("assignment limit must be non-negative")
 
     started = perf_counter()
     variables = tuple(problem.variables())
-    neighbors = {variable: tuple(problem.neighbors(variable)) for variable in variables}
+    neighbors = {variable: tuple(problem.neighbors(variable)) for variable in variables} if guided else {}
     assignment = dict(fixed or {})
     fixedValid = assignment.keys() <= set(variables) and all(
         value in problem.domain(variable) and problem.consistent(variable, value, assignment)
@@ -35,6 +35,8 @@ def backtrack(problem: CspProblem, fixed=None, limit=None):
         for variable in variables
         if variable not in assignment
     }
+    if any(not values for values in domains.values()):
+        return BacktrackResult(None, 0, perf_counter() - started, False)
     tried = 0
     limitHit = False
 
@@ -42,9 +44,12 @@ def backtrack(problem: CspProblem, fixed=None, limit=None):
         nonlocal tried, limitHit
         if not choices:
             return current
-        variable = min(
-            choices, key=lambda item: (len(choices[item]), -sum(peer in choices for peer in neighbors[item]))
-        )
+        variable = next(iter(choices))
+        if guided:
+            variable = min(
+                choices,
+                key=lambda item: (len(choices[item]), -sum(peer in choices for peer in neighbors[item])),
+            )
         if not choices[variable]:
             return None
 
@@ -55,7 +60,7 @@ def backtrack(problem: CspProblem, fixed=None, limit=None):
                 continue
             candidate = {**current, variable: value}
             pruned = remaining.copy()
-            for peer in neighbors[variable]:
+            for peer in neighbors.get(variable, ()):
                 if peer in pruned:
                     pruned[peer] = tuple(
                         option for option in pruned[peer] if problem.consistent(peer, option, candidate)

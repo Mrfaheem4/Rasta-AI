@@ -208,6 +208,16 @@ GET /risk returns the grid with null obstacles. GET /risk/query averages travers
 The route comparison reports mean cell delay probability as exposure along the route. It is an average of trip-model probabilities associated with route cells.
 Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
 
+### A5 fleet solver comparison
+
+Run `python -m experiments.CspExperiments` for ten seeded days at each size or add `--quick` for three seeds and separate output files.
+Both solvers receive the same generated parcel set, rival home, and slot budget for a trial. Seed zero reproduces the daily and stress instances.
+The stamped outputs report setup time separately from solver time, assignment counts, 95% confidence intervals, feasible cases, empty-domain runs, and search limits.
+An empty domain proves the generated case infeasible before any assignment search. Those runs measure the feasibility checks, so their runtime curves cannot establish which solver scales better on feasible schedules.
+MRV and forward checking are useful when tight windows or vehicle capabilities restrict a few parcels first. The guided solver placed all 25 parcels in 25 assignment attempts on the feasible ablation fixture. Chronological search reached its 5,000-assignment limit.
+Min-conflicts can repair a large complete assignment when valid moves remain available, but reaching its step limit does not prove infeasibility.
+The model still uses the team's original slot-budget rule.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -233,4 +243,5 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | A2 Fleet CSP | Six constraints implemented. The 130-unit slot leaves 39 daily parcels with empty domains. See docs/CspModel.md. |
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
 | A4 Min-conflicts | Seeded local repair, fixed assignments, conflict reporting and five-seed stress comparison implemented. |
+| A5 CSP experiments | Ten-seed daily and stress comparisons, scaling plot and feasible backtracking ablation are reproducible. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
