@@ -10,6 +10,7 @@ from algo.AStar import aStar
 from algo.Minimax import minimax
 from core.Config import stampLine
 from core.Instance import Instance
+from experiments.Stats import meanCi, wilson
 from game.Episode import drawMultiplier, runEpisode
 from game.Evaluation import Evaluation, defaultWeights, manhattan
 from game.MoveOrdering import orderMoves
@@ -105,7 +106,6 @@ tuneGrid = {"rivalDistance": [0.25, 1.0], "theftExposure": [-4.0, -8.0], "blocka
 tuneSeeds = 6
 evalSeeds = 30
 agentDepth = 4
-z95 = 1.96  # normal approximation for all 95% intervals
 
 
 def seedBase(world: World) -> int:
@@ -138,14 +138,6 @@ def tuneWeights(world, distances, optimalSteps, starts):
     return header, rows, dict(zip(keys, bestValues, strict=True))
 
 
-def wilson(successes: int, n: int) -> tuple[float, float]:
-    p = successes / n
-    denom = 1 + z95 * z95 / n
-    center = (p + z95 * z95 / (2 * n)) / denom
-    half = z95 * np.sqrt(p * (1 - p) / n + z95 * z95 / (4 * n * n)) / denom
-    return max(center - half, 0.0), min(center + half, 1.0)
-
-
 def evaluationSummary(results):
     n = len(results)
     header = ["metric", "value", "ci95"]
@@ -155,9 +147,8 @@ def evaluationSummary(results):
         low, high = wilson(count, n)
         rows.append((f"{outcome} rate", f"{count}/{n} = {count / n:.3f}", f"[{low:.3f}, {high:.3f}]"))
     for metric in ("cost", "delivered", "thefts", "slips"):
-        values = [r[metric] for r in results]
-        half = z95 * np.std(values, ddof=1) / np.sqrt(n)
-        rows.append((f"mean {metric}", f"{np.mean(values):.2f}", f"± {half:.2f}"))
+        mean, half = meanCi([r[metric] for r in results])
+        rows.append((f"mean {metric}", f"{mean:.2f}", f"± {half:.2f}"))
     return header, rows
 
 

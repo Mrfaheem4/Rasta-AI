@@ -1,4 +1,3 @@
-import math
 import time
 from dataclasses import replace
 
@@ -9,11 +8,11 @@ from algo import aStar, greedy, ucs
 from core.Config import stampLine
 from core.Instance import Instance
 from experiments.Stamp import printTable, saveFigure, writeCsv
+from experiments.Stats import meanCi, tCritical
 from world import DeliveryProblem, World
 from world.Heuristics import StopDistances, exactNearest, manhattanFarthest, manhattanNearest, tunnelMst
 
 scenarioCount = 30
-tCrit = 2.045  # two-sided 95% t value, 29 degrees of freedom
 eps = 1e-9
 samplesPerAblation = 30
 
@@ -34,12 +33,6 @@ def makeScenario(base, baseWorld, baseDistances, k):
     world = World(inst)
     world.tunnels = dict(baseWorld.tunnels)
     return inst, world
-
-
-def meanCi(values):
-    arr = np.asarray(values, dtype=float)
-    ci = tCrit * arr.std(ddof=1) / math.sqrt(len(arr)) if len(arr) > 1 else 0.0
-    return float(arr.mean()), float(ci)
 
 
 def configurations(world, distances):
@@ -166,8 +159,11 @@ def main():
         )
         for name, s in stats.items()
     ]
+    tValue = tCritical(scenarioCount)
     printTable(
-        f"Route configurations over {scenarioCount} scenarios (mean, 95% CI, t={tCrit})", header, tableRows
+        f"Route configurations over {scenarioCount} scenarios (mean, 95% CI, t={tValue:.3f})",
+        header,
+        tableRows,
     )
     writeCsv(
         "scenarios_route.csv",
