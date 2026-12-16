@@ -148,14 +148,14 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **What the deterministic assumption gets wrong:** observed slip was 0.355 against 0.350 expected. The planned cost was 463, but the real mean was much higher.
 - **Balance status (open issue):** the full-speed blocker results are saved in `outputs/game_eval_fullspeed.csv` for the failure analysis. A half-speed smoke test (3 games) still lost every game, with 7 to 41 thefts each. Theft triggers whenever the agent walks past a parked blocker, so theft balancing is still to do, and the full 30-game experiment has not been re-run with the current rules.
 
-## 6. LLM dispatcher (Part D)
+## 6. LLM dispatcher (Project Task 4.2)
 - **Tools:**
   - `planRoute`, with stop order, terrain avoidance and a cost budget
   - `simulate`
   - `tunnelShortcut` (custom, tied to the tunnel twist)
 - **Validation layer:** rejects unknown tools, invented arguments, stop numbers outside 1..6, blocked or off-grid cells, and bad types.
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
-- **Model:** Qwen3.5-0.8B (still downloading). Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
+- **Model:** Qwen3.5-2B. Install the optional model dependencies with `python -m pip install -r requirements-model.txt`. Place the weights and tokenizer in `models/Qwen3.5-2B` or set `RASTA_MODEL_DIR` to their directory. Run `python -m llm.Model` to check local generation. The 2B weight edit and benchmark results are pending. Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
 
 ### Project dispatch profile
 
@@ -262,5 +262,5 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline is registered. Integrated configuration comparison and model evaluation are pending. |
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 runs rush parcels, depot outages and vehicle breakdowns and logs the resulting reschedule. |
 | E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
-| E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the model adapter. The local model benchmark remains open. |
+| E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

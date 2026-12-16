@@ -1,6 +1,4 @@
 from functools import cache
-from importlib import import_module
-from pathlib import Path
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
@@ -10,9 +8,8 @@ from pydantic import BaseModel, Field
 
 from core.Config import stampLine
 from llm.Dispatcher import executeProjectAction, runDispatcher
+from llm.Model import QwenModel
 from llm.Requests import projectRequests
-
-modelPath = Path(__file__).resolve().parents[1] / "models" / "Qwen3.5-2B"
 
 
 class DispatchRequest(BaseModel):
@@ -26,10 +23,8 @@ class ConfirmRequest(BaseModel):
 
 @cache
 def loadModel():
-    if not (modelPath / "config.json").is_file():
-        return None
     try:
-        model = import_module("llm.Model").QwenModel(modelId=str(modelPath), maxNewTokens=128)
+        model = QwenModel()
     except (ImportError, OSError, ValueError, RuntimeError):
         return None
     return model.generate
