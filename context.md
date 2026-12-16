@@ -234,7 +234,7 @@ The model still uses the team's original slot-budget rule.
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. Fleet-day API is available. Dashboard fleet-day playback and dispatcher integration are pending. |
+| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback and dispatcher integration remain pending. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |

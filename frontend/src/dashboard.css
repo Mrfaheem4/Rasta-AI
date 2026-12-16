@@ -60,3 +60,7 @@ canvas { display: block; width: 100%; height: auto; background: #111c1c; border-
 .parcelChip[data-class="cold_chain"] { background: #263f57; color: #b4e3ff; }
 .scheduleDetails { margin-top: .75rem; font-size: .85rem; }
 .scheduleDetails summary { cursor: pointer; color: #ffdd98; }
+
+.replayHeading { margin: 0; font-size: .85rem; }
+.fleetEvents { margin: 0; padding-left: 1.2rem; color: #c0d1c9; font-size: .83rem; }
+.fleetEvents li + li { margin-top: .25rem; }

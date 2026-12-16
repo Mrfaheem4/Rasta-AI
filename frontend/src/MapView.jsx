@@ -72,8 +72,21 @@ export function MapView({ instance, routes, risk, routeLabel, replay }) {
     tunnels.forEach((pair) => pair.forEach((cell) => marker(context, cell, "↔", tunnelColor)));
     marker(context, start, "D", "#a6f2e4");
     stops.forEach((cell, index) => marker(context, cell, index + 1, "#ffdd98"));
-    if (replay) {
+    if (replay?.vans) {
+      const parked = new Map();
+      for (const van of replay.vans) {
+        const key = van.cell.join(",");
+        if (!parked.has(key)) parked.set(key, []);
+        parked.get(key).push(van);
+      }
+      for (const vans of parked.values()) {
+        const label = vans.length === 1 ? "V" + vans[0].id : String(vans.length);
+        marker(context, vans[0].cell, label, "#bdf67c");
+      }
+    } else if (replay?.agent) {
       marker(context, replay.agent, "V", "#bdf67c");
+    }
+    if (replay) {
       marker(context, replay.rival, "R", "#ff8d9e");
     }
   }, [grid, replay, risk, routes, start, stops, tunnels]);
@@ -87,16 +100,20 @@ export function MapView({ instance, routes, risk, routeLabel, replay }) {
 
   const selectedTerrain = hover && (terrain[grid[hover[0]][hover[1]]] ?? obstacle)[0];
   const cellRisk = hover && risk?.[hover[0]][hover[1]];
+  const cellVans = hover && replay?.vans?.filter((van) => van.cell.every((value, index) => value === hover[index]));
+  const replayLabel = replay?.vans
+    ? " showing " + replay.vans.length + " vans and the rival in slot " + replay.slot + ", turn " + replay.turn
+    : replay ? " showing vehicle and rival on turn " + replay.step : "";
 
   return (
     <figure>
       <canvas ref={canvas} width={cols * cellSize} height={rows * cellSize} onPointerMove={inspect}
         onPointerLeave={() => setHover(null)} role="img"
-        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "") + (replay ? " showing vehicle and rival on turn " + replay.step : "")} />
+        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "") + replayLabel} />
       <figcaption>
         <ul className="legend">
           {[...terrain, obstacle, ["tunnel", tunnelColor], ["depot", "#a6f2e4"], ["stop", "#ffdd98"],
-            ...(replay ? [["vehicle", "#bdf67c"], ["rival", "#ff8d9e"]] : []),
+            ...(replay ? [[replay.vans ? "van or van count" : "vehicle", "#bdf67c"], ["rival", "#ff8d9e"]] : []),
             ...routes.map((_, index) => [routes.length === 1 ? (routeLabel ?? "A* route") : "Route " + (index + 1),
               routeColors[index % routeColors.length]])].map(([label, color]) => (
             <li key={label}><span style={{ backgroundColor: color }} />{label}</li>
@@ -107,7 +124,8 @@ export function MapView({ instance, routes, risk, routeLabel, replay }) {
         </div>}
         <div className="cellInfo">{hover
           ? "(" + hover.join(", ") + ") · " + selectedTerrain + " · " +
-            (selectedTerrain === "obstacle" ? "Impassable" : "Entry cost " + terrainCost[selectedTerrain]) + (typeof cellRisk === "number" ? " · Delay risk " + Math.round(cellRisk * 100) + "%" : "")
+            (selectedTerrain === "obstacle" ? "Impassable" : "Entry cost " + terrainCost[selectedTerrain]) + (typeof cellRisk === "number" ? " · Delay risk " + Math.round(cellRisk * 100) + "%" : "") +
+            (cellVans?.length ? " · " + cellVans.map((van) => "V" + van.id + " (" + van.cargo + " aboard)").join(", ") : "")
           : "Point at a cell to inspect its terrain and entry cost."}</div>
       </figcaption>
     </figure>
