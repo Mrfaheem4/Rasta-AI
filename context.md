@@ -229,4 +229,4 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
 | R4 Risk-aware costs | Implemented heat map, region query, planner cost override and five route comparisons. |
-| 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
+| 8 Report assets | Part A and figures are available. The Task 3 and dashboard report sections are drafted in docs/RiskDashboardReport.tex. Full reproduction remains pending. |

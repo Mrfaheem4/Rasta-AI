@@ -1,0 +1,65 @@
+\newcommand{\RastaTeamStamp}{Faheem Ahmed Khan (534662) \textbar{} Abdullah Waleed Ahmed (509666) \textbar{} Syed Ehtisham Haider Bukhari (511754) \textbar{} M Rehan Haider (508160)}
+
+\section{Bayesian Delay Risk}
+\subsection{Trip Data and Network}
+We simulated 2,000 one-parcel trips on instance \texttt{9dc56812}. A trip samples a daily parcel and a time slot, then follows an exact route under the simulated road conditions. A delay occurs when the actual accumulated travel cost exceeds the parcel window budget. The slot budget was 130 cost units, computed from the 75th percentile of depot-to-parcel route costs rounded up to a multiple of ten. The data contained 685 delayed trips (34.25\%).
+
+The network has six variables (Fig.~\ref{fig:rasta-bn}). Weather, rush hour, and public events feed into congestion. Congestion affects delay through higher road entry costs. Weather also affects delay directly through slippage, and sensor outages affect delay through detours or waiting. We count each outcome within each parent configuration and apply Laplace smoothing, yielding
+\[
+ P(X=x\mid\boldsymbol{\pi}) =
+ \frac{N(x,\boldsymbol{\pi})+1}{N(\boldsymbol{\pi})+|X|}.
+\]
+The fitted tables describe the project simulator under its specified priors and movement rules. For example, the fitted probability of high congestion given clear weather, rush hour and no public event is 44.57\%. The full tables are exported to \texttt{bn\_cpts.csv}.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{bayes_net.png}
+  \caption{Bayesian network for simulated delivery delays.}
+  \label{fig:rasta-bn}
+\end{figure}
+
+\subsection{Exact Inference and Rejection Sampling}
+Variable elimination estimates a 57.28\% probability of delay during rainy rush hour and a 34.81\% probability given a sensor outage. With clear weather and a public event, the probability of high congestion is 54.35\%. When high congestion is observed, the probability of a public event is 30.30\%. With rush hour also observed, it drops to 21.87\%, a decrease of 8.43 percentage points. Rush hour explains part of the observed congestion, reducing the evidence for the other cause.
+
+Our rejection sampler draws each variable in topological order and retains draws matching all evidence. We compared the same five exact queries over ten seeds at each sample size. Mean absolute error decreased from 1,000 to 100,000 draws for all five queries (Fig.~\ref{fig:rasta-sampling}). Table~\ref{tab:rasta-sampling} gives the sensor-outage example. At 100,000 draws, about 7.4\% passed that evidence filter. Rare evidence makes the method expensive because uncertainty depends on the accepted count.
+
+\begin{table}[t]
+  \caption{Delay given sensor outage. Error and 95\% interval half-width are in percentage points.}
+  \label{tab:rasta-sampling}
+  \centering
+  \small
+  \begin{tabular}{@{}rrrr@{}}
+    \hline
+    Draws & Estimate (\%) & Mean abs. error & Accepted \\
+    \hline
+    1,000 & 35.15 & $2.75 \pm 1.45$ & 72.5 \\
+    10,000 & 36.06 & $1.30 \pm 0.78$ & 746.5 \\
+    100,000 & 34.85 & $0.59 \pm 0.30$ & 7,388.9 \\
+    \hline
+  \end{tabular}\par\smallskip
+  {\scriptsize\RastaTeamStamp\par}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{bn_sampling_error.png}
+  \caption{Mean absolute error against exact inference, with 95\% intervals across seeds.}
+  \label{fig:rasta-sampling}
+\end{figure}
+
+\subsection{Risk-Aware Routes}
+The planner weights each traversable cell's entry cost by \(c' = c(1+\lambda P(\mathrm{delay}))\), with \(\lambda=1.51\). Evidence includes the current slot, public-event status in the centre, and high congestion for mud and ford. Teleport actions retain their fixed cost. A* rebuilds the reverse cost fields and the spanning-tree lower bound from the adjusted costs.
+
+In the slot-2 example in Fig.~\ref{fig:rasta-risk-routes}, both routes cost 68 under the original model. The route chosen with the risk map reduces adjusted cost from 108.73 to 107.80 and mean cell delay probability from 38.55\% to 38.03\%. Mean cell delay probability measures exposure along the route. The model does not estimate the probability of delay for an entire multi-stop route. The accompanying comparison CSV records five changed routes.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.8\textwidth]{risk_routes.png}
+  \caption{Plain and risk-aware routes under the same slot-2 delay map.}
+  \label{fig:rasta-risk-routes}
+\end{figure*}
+
+\section{Dashboard and Deployment}
+The Vite and React dashboard draws the terrain, depot, delivery stops and tunnels from the FastAPI instance endpoint. The planning action displays the A* path, cost and expansion count. The Risk panel overlays cell delay probabilities by slot and displays both original and adjusted costs for plain and risk-aware routes. The Rival panel plays a seeded single-vehicle episode from the simulation API with turn stepping, playback speed, and slip and theft counts. The team stamp remains visible across panels.
+
+For local deployment, generate the risk data with \texttt{python -m experiments.RiskExperiments}, start the FastAPI application with Uvicorn, and run the Vite frontend from \texttt{frontend/}. The Vite development server proxies dashboard API requests to FastAPI. Fleet scheduling and normal or disrupted fleet-day playback remain integration work.
