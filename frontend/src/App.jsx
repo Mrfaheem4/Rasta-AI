@@ -34,6 +34,7 @@ function App() {
   const [panel, setPanel] = useState("Schedule");
   const Panel = panels[panel];
   const [riskView, setRiskView] = useState({});
+  const [replay, setReplay] = useState(null);
   const activeRisk = panel === "Risk" ? riskView : {};
   const visiblePlan = panel === "Risk" ? activeRisk.route : plan;
   const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
@@ -78,25 +79,25 @@ function App() {
           <section className="card mapCard" aria-labelledby="map-title">
             <div className="cardHeader"><div><h2 id="map-title">Delivery grid</h2>
               <span className="muted">{instance.rows} × {instance.cols} cells · {instance.stops.length} stops</span>
-            </div>{panel !== "Risk" && <button className="planButton" disabled={planning} onClick={planRoute}>
+            </div>{panel !== "Risk" && panel !== "Rival" && <button className="planButton" disabled={planning} onClick={planRoute}>
               {planning ? "Planning…" : "Plan A* route"}
             </button>}</div>
             {instance.demoNote && <p className="muted">{instance.demoNote}</p>}
-            <MapView instance={instance} routes={visiblePath ? [visiblePath] : []} risk={activeRisk.grid} routeLabel={activeRisk.routeLabel} />
-            <div className="metrics" role="status">
+            <MapView instance={instance} routes={visiblePath && panel !== "Rival" ? [visiblePath] : []} replay={panel === "Rival" ? replay : undefined} risk={activeRisk.grid} routeLabel={activeRisk.routeLabel} />
+            {panel !== "Rival" && <div className="metrics" role="status">
               <div><span>Route cost</span><strong>{visiblePath ? (visiblePlan.baseCost ?? visiblePlan.cost) : "—"}</strong></div>
               <div><span>Nodes expanded</span><strong>{visiblePlan?.nodesExpanded ?? "—"}</strong></div>
-            </div>
-            {panel !== "Risk" && plan && !plan.found && <p role="status">No route could reach all stops.</p>}
-            {panel !== "Risk" && planError && <p role="alert">{planError}</p>}
+            </div>}
+            {panel !== "Risk" && panel !== "Rival" && plan && !plan.found && <p role="status">No route could reach all stops.</p>}
+            {panel !== "Risk" && panel !== "Rival" && planError && <p role="alert">{planError}</p>}
           </section>
           <aside className="card operations">
             <h2>Operations</h2>
             <nav aria-label="Operations panels">
               {Object.keys(panels).map((name) => <button key={name} type="button"
-                aria-pressed={panel === name} onClick={() => { if (panel !== name) { setRiskView({}); setPanel(name); } }}>{name}</button>)}
+                aria-pressed={panel === name} onClick={() => { if (panel !== name) { setRiskView({}); setReplay(null); setPanel(name); } }}>{name}</button>)}
             </nav>
-            <Panel instance={instance} onView={setRiskView} request={request} />
+            <Panel instance={instance} onView={setRiskView} onReplay={setReplay} request={request} />
           </aside>
         </div>}
       </main>

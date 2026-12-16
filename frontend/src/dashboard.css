@@ -47,3 +47,7 @@ canvas { display: block; width: 100%; height: auto; background: #111c1c; border-
 .routeCosts tr[data-selected="true"] { color: #bdf67c; }
 .riskScale { display: flex; gap: .55rem; align-items: center; margin: .6rem 0; color: #c0d1c9; font-size: .75rem; }
 .riskScale div { width: 6rem; height: .55rem; border-radius: .25rem; background: linear-gradient(90deg, #2384f0, #49e43a, #f43720); }
+
+.replayStats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin: 0; }
+.replayStats dt { color: #acbeb5; font-size: .8rem; }
+.replayStats dd { margin: .1rem 0 0; font-size: 1.15rem; font-variant-numeric: tabular-nums; }

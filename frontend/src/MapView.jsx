@@ -25,7 +25,7 @@ function marker(context, cell, label, color) {
   context.fillText(label, x, y);
 }
 
-export function MapView({ instance, routes, risk, routeLabel }) {
+export function MapView({ instance, routes, risk, routeLabel, replay }) {
   const canvas = useRef(null);
   const [hover, setHover] = useState(null);
   const { rows, cols, grid, tunnels, start, stops, terrainCost } = instance;
@@ -72,7 +72,11 @@ export function MapView({ instance, routes, risk, routeLabel }) {
     tunnels.forEach((pair) => pair.forEach((cell) => marker(context, cell, "↔", tunnelColor)));
     marker(context, start, "D", "#a6f2e4");
     stops.forEach((cell, index) => marker(context, cell, index + 1, "#ffdd98"));
-  }, [grid, risk, routes, start, stops, tunnels]);
+    if (replay) {
+      marker(context, replay.agent, "V", "#bdf67c");
+      marker(context, replay.rival, "R", "#ff8d9e");
+    }
+  }, [grid, replay, risk, routes, start, stops, tunnels]);
 
   function inspect(event) {
     const bounds = canvas.current.getBoundingClientRect();
@@ -88,10 +92,11 @@ export function MapView({ instance, routes, risk, routeLabel }) {
     <figure>
       <canvas ref={canvas} width={cols * cellSize} height={rows * cellSize} onPointerMove={inspect}
         onPointerLeave={() => setHover(null)} role="img"
-        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "")} />
+        aria-label={"City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "") + (replay ? " showing vehicle and rival on turn " + replay.step : "")} />
       <figcaption>
         <ul className="legend">
           {[...terrain, obstacle, ["tunnel", tunnelColor], ["depot", "#a6f2e4"], ["stop", "#ffdd98"],
+            ...(replay ? [["vehicle", "#bdf67c"], ["rival", "#ff8d9e"]] : []),
             ...routes.map((_, index) => [routes.length === 1 ? (routeLabel ?? "A* route") : "Route " + (index + 1),
               routeColors[index % routeColors.length]])].map(([label, color]) => (
             <li key={label}><span style={{ backgroundColor: color }} />{label}</li>
