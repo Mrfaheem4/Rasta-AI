@@ -77,3 +77,18 @@ def routeCosts(world, result, adjusted, risk):
         weighted += baseCost if action == "teleport" else adjusted[cell]
         probabilities.append(risk[cell])
     return plain, weighted, float(np.mean(probabilities))
+
+
+def regionRisk(instance, slot, region, evidence=None):
+    return regionMean(riskMap(instance, slot, evidence), region)
+
+
+def regionMean(grid, region):
+    values = [
+        grid[row, col]
+        for row, col in np.argwhere(np.isfinite(grid))
+        if regionOf((int(row), int(col))) == region
+    ]
+    if not values:
+        raise ValueError("No drivable cells in the requested region")
+    return float(np.mean(values)), len(values)

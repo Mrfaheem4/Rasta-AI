@@ -70,7 +70,18 @@ def schedule(
     )
 
 
-def reschedule(instance, parcels, rivalHome, slot, budget, *, planner, unavailable=(), closedSlots=()):
+def reschedule(
+    instance,
+    parcels,
+    rivalHome,
+    slot,
+    budget,
+    *,
+    planner,
+    unavailable=(),
+    closedSlots=(),
+    priorityParcel=None,
+):
     """Place pending parcels in the remaining horizon, preserving original delivery windows for scoring."""
     started = perf_counter()
     if not parcels:
@@ -91,7 +102,15 @@ def reschedule(instance, parcels, rivalHome, slot, budget, *, planner, unavailab
     assignment = {}
     deferred = []
     tried = 0
-    ordered = sorted(parcels, key=lambda parcel: (parcel.windowEnd, len(model.domain(parcel.id)), parcel.id))
+    ordered = sorted(
+        parcels,
+        key=lambda parcel: (
+            parcel.id != priorityParcel,
+            parcel.windowEnd,
+            len(model.domain(parcel.id)),
+            parcel.id,
+        ),
+    )
     for parcel in ordered:
         values = sorted(model.domain(parcel.id), key=lambda value: (value[1], value[0]))
         for value in values:

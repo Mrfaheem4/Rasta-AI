@@ -157,6 +157,12 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
 - **Model:** Qwen3.5-0.8B (still downloading). Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
 
+### Project dispatch profile
+
+The project ReAct prompt exposes `plan_route`, `simulate`, `reschedule`, and `query_risk`, plus the tunnel-specific `tunnelShortcut` extra. Routing supports stop order, terrain avoidance, budget and slot-specific risk. Simulation returns seeded fleet metrics. Regional risk uses the same implementation as the REST endpoint.
+Project calls are always validated. A valid repair action returns its exact tool and arguments for operator confirmation and stops the model loop. The direct execution entry point validates again after confirmation and returns a proposal with deferred IDs. It reconstructs the generated round-robin day up to the requested slot, preserves delivered and onboard parcels, and returns a proposal without persisting changes.
+Run `python -m experiments.DispatchToolExperiments` for the stamped direct baseline with ten valid project requests and three invalid ones. This benchmark is independent of the model and leaves the 20 original OEL requests available.
+
 ## 7. Architecture
 | Folder | Contents |
 |---|---|
@@ -256,4 +262,5 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline is registered. Integrated configuration comparison and model evaluation are pending. |
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 runs rush parcels, depot outages and vehicle breakdowns and logs the resulting reschedule. |
 | E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
+| E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. Model integration and the live dispatcher panel remain open. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

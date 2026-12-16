@@ -1,18 +1,21 @@
 import json
 
+from core.Config import stampLine
+from llm.ProjectTools import projectSpecs, projectTools, stampedProjectResult
 from llm.Tools import baseInstance, tools, toolSpecs
-from llm.Validation import validateCall
+from llm.Validation import validateCall, validateProjectCall
 
 
-def systemPrompt() -> str:
+def systemPrompt(project=False) -> str:
     count = len(baseInstance().stops)
+    introduction = "You dispatch a delivery fleet." if project else "You dispatch a delivery robot."
     return (
-        f"You dispatch a delivery robot. Stops are numbered 1..{count} (humans say 'stop 3'). "
+        f"{introduction} Stops are numbered 1..{count} (humans say 'stop 3'). "
         "Reply with one step per turn, in exactly one of these forms:\n"
         'Thought: <one short sentence>\nAction: {"tool": "<name>", "args": {...}}\n'
         "or, when you have the answer:\nThought: <one short sentence>\nFinal: <answer>\n"
         "Use only the arguments listed in the schema. Available tools (JSON schema):\n"
-        + json.dumps(toolSpecs, indent=1)
+        + json.dumps(projectSpecs if project else toolSpecs, indent=1)
     )
 
 
@@ -41,9 +44,13 @@ def emptyCounters() -> dict:
     return {"toolCalls": 0, "wrongTool": 0, "inventedArgs": 0, "invalidArgs": 0, "parseErrors": 0}
 
 
-def runDispatcher(request: dict, generate, validate: bool = True, maxTurns: int = 6) -> dict:
+def runDispatcher(
+    request: dict, generate, validate: bool = True, maxTurns: int = 6, *, project=False
+) -> dict:
+    available = projectTools if project else tools
+    pending = None
     messages = [
-        {"role": "system", "content": systemPrompt()},
+        {"role": "system", "content": systemPrompt(project)},
         {"role": "user", "content": request["text"]},
     ]
     counters = emptyCounters()
@@ -59,22 +66,31 @@ def runDispatcher(request: dict, generate, validate: bool = True, maxTurns: int 
             final = answer
             trace.append({"thought": thought, "action": None, "observation": None})
             break
-        elif action["tool"] not in tools:
+        elif not isinstance(action["tool"], str) or action["tool"] not in available:
             counters["wrongTool"] += 1
-            observation = f"unknown tool {action['tool']!r}; available: {sorted(tools)}"
+            observation = f"unknown tool {action['tool']!r}; available: {sorted(available)}"
         else:
             name, args = action["tool"], action.get("args", {})
-            ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
+            if project:
+                ok, errors, fixed = validateProjectCall(name, args, baseInstance())
+            else:
+                ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
             if not ok:
                 if any("invented" in e for e in errors):
                     counters["inventedArgs"] += 1
                 if any("invented" not in e for e in errors):
                     counters["invalidArgs"] += 1
                 observation = "validation failed, the tool was not run: " + "; ".join(errors)
+            elif project and name == "reschedule":
+                pending = {"tool": name, "args": fixed}
+                trace.append(
+                    {"thought": thought, "action": action, "observation": "Operator confirmation required"}
+                )
+                break
             else:
                 try:
-                    result = tools[name](**fixed)
-                except TypeError as err:
+                    result = stampedProjectResult(name, fixed) if project else tools[name](**fixed)
+                except (TypeError, ValueError, FileNotFoundError) as err:
                     counters["inventedArgs" if "unexpected keyword" in str(err) else "invalidArgs"] += 1
                     observation = f"bad arguments: {err}"
                 else:
@@ -86,7 +102,10 @@ def runDispatcher(request: dict, generate, validate: bool = True, maxTurns: int 
                     continue
         trace.append({"thought": thought, "action": action, "observation": observation})
         messages.append({"role": "user", "content": "Observation: " + observation})
-    return {"final": final, "trace": trace, "results": results, **counters}
+    run = {"final": final, "trace": trace, "results": results, **counters}
+    if project:
+        run.update(pending=pending, needsConfirmation=pending is not None, stamp=stampLine)
+    return run
 
 
 def runDirect(request: dict) -> dict:
@@ -147,3 +166,13 @@ def scoreRun(request: dict, run: dict) -> dict:
         "toolCalls": run["toolCalls"],
         "violations": violations,
     }
+
+
+def executeProjectAction(name, args, *, confirmed=False):
+    """Validate a single structured action, requiring an explicit operator confirmation for repairs."""
+    ok, errors, fixed = validateProjectCall(name, args, baseInstance())
+    if not ok:
+        return {"status": "validationFailed", "errors": errors, "stamp": stampLine}
+    if name == "reschedule" and confirmed is not True:
+        return {"status": "needsConfirmation", "pending": {"tool": name, "args": fixed}, "stamp": stampLine}
+    return stampedProjectResult(name, fixed)

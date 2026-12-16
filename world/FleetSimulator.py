@@ -223,8 +223,9 @@ class FleetDay:
             }
         )
 
-    def run(self, onSlotStart=()):
-        for slot in range(self.project.horizonSlots):
+    def run(self, onSlotStart=(), *, untilSlot=None):
+        slots = self.project.horizonSlots if untilSlot is None else untilSlot
+        for slot in range(slots):
             self.startSlot(slot, onSlotStart)
             # A turn requires a van to move or a blocking rival to get a chance to move.
             # The cap bounds repeated blocked turns even when no travel budget is spent.

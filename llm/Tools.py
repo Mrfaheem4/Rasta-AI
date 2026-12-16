@@ -1,4 +1,5 @@
 import math
+from copy import copy
 from dataclasses import replace
 from functools import cache
 from typing import NamedTuple
@@ -100,10 +101,21 @@ def planRoute(
     avoidTerrain=None,
     maxCost=None,
     start=None,
+    *,
+    riskSlot=None,
 ) -> dict:
     """Plan a full delivery route. order = stop numbers (1-based) to deliver first, in that sequence."""
     avoid = frozenset(avoidTerrain or [])
     ctx = contextFor(avoid)
+    if riskSlot is not None:
+        from risk.RiskMap import riskMap
+
+        adjusted = copy(ctx.world)
+        adjusted.costMap = ctx.world.costMap.copy()
+        free = np.isfinite(adjusted.costMap)
+        probabilities = riskMap(ctx.instance, riskSlot)
+        adjusted.costMap[free] *= 1 + ctx.instance.project.riskLambda * probabilities[free]
+        ctx = Context(ctx.instance, adjusted, StopDistances(adjusted))
     world = ctx.world
     cell = tuple(start) if start is not None else ctx.instance.start
     delivered, carried = 0, world.fullMask

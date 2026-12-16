@@ -186,3 +186,68 @@ requests = [
         "expected": {"tool": None, "args": {}, "checks": []},
     },
 ]
+
+
+projectRequests = [
+    (1, "Deliver stop 3 first.", "plan_route", {"order": [3]}, "order"),
+    (2, "Can we deliver all stops within 100 cost units?", "plan_route", {"maxCost": 100}, "budget"),
+    (3, "Plan the delivery route with the risk costs for slot 2.", "plan_route", {"riskSlot": 2}, "route"),
+    (4, "Simulate today's baseline with seed zero.", "simulate", {"seed": 0}, "simulation"),
+    (5, "Simulate a disrupted day with seed one.", "simulate", {"seed": 1, "disrupted": True}, "simulation"),
+    (
+        6,
+        "What is the delay risk for the east corridor at slot 2?",
+        "query_risk",
+        {"region": "east", "slot": 2},
+        "risk",
+    ),
+    (
+        7,
+        "Compare the current job to the centre risk in slot seven.",
+        "query_risk",
+        {"region": "centre", "slot": 7},
+        "risk",
+    ),
+    (
+        8,
+        "V4 breaks down at slot 7. Repair the plan.",
+        "reschedule",
+        {"event": "vehicle_breakdown", "slot": 7, "vehicle": 4},
+        "repair",
+    ),
+    (
+        9,
+        "Add two rush cold-chain parcels at slot 5.",
+        "reschedule",
+        {"event": "rush_parcel", "slot": 5, "count": 2, "parcelClass": "cold_chain"},
+        "repair",
+    ),
+    (
+        10,
+        "The depot is closed for one slot at slot 6.",
+        "reschedule",
+        {"event": "depot_outage", "slot": 6, "slots": 1},
+        "repair",
+    ),
+    (
+        11,
+        "V7 broke down at slot 7.",
+        "reschedule",
+        {"event": "vehicle_breakdown", "slot": 7, "vehicle": 7},
+        "invalid_vehicle",
+    ),
+    (
+        12,
+        "Check delay risk in the east at slot 12.",
+        "query_risk",
+        {"region": "east", "slot": 12},
+        "invalid_slot",
+    ),
+    (
+        13,
+        "How risky is the airport region at slot 2?",
+        "query_risk",
+        {"region": "airport", "slot": 2},
+        "invalid_value",
+    ),
+]

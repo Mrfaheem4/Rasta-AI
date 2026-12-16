@@ -4,9 +4,8 @@ import numpy as np
 from fastapi import APIRouter, HTTPException
 
 from core.Config import stampLine
-from risk.RiskMap import applyRiskCosts, riskMap, routeCosts
+from risk.RiskMap import applyRiskCosts, regionMean, riskMap, routeCosts
 from world.Planner import plan
-from world.Regions import regionOf
 from world.World import World
 
 Region = Literal["north", "south", "east", "west", "centre"]
@@ -65,18 +64,15 @@ def riskRouter(getInstance, searchLock):
         sensorOutage: bool | None = None,
     ):
         _, grid, metadata = calculate(slot, weather, publicEvent, sensorOutage)
-        probabilities = [
-            grid[row, col]
-            for row, col in np.argwhere(np.isfinite(grid))
-            if regionOf((int(row), int(col))) == region
-        ]
-        if not probabilities:
-            raise HTTPException(404, "No drivable cells in the requested region")
+        try:
+            probability, cells = regionMean(grid, region)
+        except ValueError as error:
+            raise HTTPException(404, str(error)) from error
         return {
             **metadata,
             "region": region,
-            "delayProbability": float(np.mean(probabilities)),
-            "cells": len(probabilities),
+            "delayProbability": probability,
+            "cells": cells,
         }
 
     @router.get("/routes")

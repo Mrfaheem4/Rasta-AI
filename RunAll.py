@@ -27,6 +27,7 @@ modules = [
     "experiments.BnExperiments",
     "experiments.FleetExperiments",
     "experiments.ConfigExperiments",
+    "experiments.DispatchToolExperiments",
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]

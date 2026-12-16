@@ -1,3 +1,5 @@
+import math
+
 from llm.Tools import toolSpecs
 
 
@@ -5,19 +7,31 @@ def specFor(name):
     return next((spec for spec in toolSpecs if spec["name"] == name), None)
 
 
-def checkValue(key, value, schema):
+def checkValue(key, value, schema, *, strict=False):
     """Type and enum checks for one argument. Returns (coercedValue, errors)."""
     kind = schema["type"]
-    if kind == "integer" and isinstance(value, str) and value.strip().lstrip("-").isdigit():
+    if not strict and kind == "integer" and isinstance(value, str) and value.strip().lstrip("-").isdigit():
         value = int(value)
-    if kind == "string" and isinstance(value, str) and "enum" in schema and value.lower() in schema["enum"]:
+    if (
+        not strict
+        and kind == "string"
+        and isinstance(value, str)
+        and "enum" in schema
+        and value.lower() in schema["enum"]
+    ):
         value = value.lower()
     if kind == "integer":
         ok = isinstance(value, int) and not isinstance(value, bool)
     elif kind == "number":
-        ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        ok = (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and (not isinstance(value, float) or math.isfinite(value))
+        )
     elif kind == "string":
         ok = isinstance(value, str)
+    elif kind == "boolean":
+        ok = isinstance(value, bool)
     else:
         ok = isinstance(value, list)
     if not ok:
@@ -33,7 +47,7 @@ def checkValue(key, value, schema):
         errors.append(f"argument {key!r} must not repeat items")
     coerced = []
     for item in value:
-        fixedItem, itemErrors = checkValue(key, item, schema["items"])
+        fixedItem, itemErrors = checkValue(key, item, schema["items"], strict=strict)
         coerced.append(fixedItem)
         errors += itemErrors
     return coerced, errors
@@ -85,4 +99,54 @@ def validateCall(name, args, instance):
         errors += problems
         if not problems:
             errors += semanticErrors(key, coerced, instance)
+    return not errors, errors, fixed
+
+
+def validateProjectCall(name, args, instance):
+    from llm.ProjectTools import projectSpecs
+
+    spec = next((item for item in projectSpecs if item["name"] == name), None)
+    if spec is None:
+        return False, ["unknown_tool: invalid project tool"], {}
+    if not isinstance(args, dict):
+        return False, ["invalid_type: args must be an object"], {}
+    schema = spec["parameters"]
+    properties = schema["properties"]
+    errors = [f"invented_argument: {key}" for key in args if key not in properties]
+    errors.extend(f"missing_argument: {key}" for key in schema["required"] if key not in args)
+    fixed = {}
+    for key, value in args.items():
+        if key not in properties:
+            continue
+        value, problems = checkValue(key, value, properties[key], strict=True)
+        if problems:
+            errors.extend(f"invalid_value: {problem}" for problem in problems)
+            continue
+        fixed[key] = value
+        errors.extend(f"invalid_{key}: {error}" for error in semanticErrors(key, value, instance))
+        if key in ("slot", "riskSlot") and not 0 <= value < instance.project.horizonSlots:
+            errors.append("invalid_slot: slot is outside the scheduling horizon")
+        if key == "vehicle" and not 0 <= value < instance.project.fleetSize:
+            errors.append("invalid_vehicle: vehicle does not exist")
+        if key == "parcelId" and not 0 <= value < instance.project.parcelsPerDay:
+            errors.append("invalid_parcel: parcel does not exist")
+        if key == "seed" and value < 0:
+            errors.append("invalid_seed: seed must be non-negative")
+        if key == "slots" and not 1 <= value <= instance.project.horizonSlots:
+            errors.append("invalid_duration: slots must fit the scheduling horizon")
+        if key == "count" and not 1 <= value <= instance.project.parcelsPerDay:
+            errors.append("invalid_count: rush count must fit the daily parcel limit")
+        if key == "parcelClass" and value not in ("standard", *instance.project.specialClasses):
+            errors.append("invalid_class: no vehicle supports that parcel class")
+    if name == "reschedule" and "event" in fixed:
+        eventKeys = {
+            "vehicle_breakdown": {"vehicle"},
+            "depot_outage": {"slots"},
+            "rush_parcel": {"count", "parcelClass"},
+            "priority": {"parcelId"},
+        }[fixed["event"]]
+        errors.extend(f"missing_argument: {key}" for key in sorted(eventKeys - args.keys()))
+        errors.extend(
+            f"invalid_event_argument: {key}" for key in sorted(args.keys() - eventKeys - {"event", "slot"})
+        )
     return not errors, errors, fixed
