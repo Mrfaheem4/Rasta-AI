@@ -28,3 +28,9 @@ The solver chooses the variable with the fewest remaining values, preferring the
 The stamped GET /schedule endpoint reports feasible, infeasible, or limit status. An infeasible response includes the IDs of parcels with no legal domain and the slot budget. A feasible response contains the vehicle and slot for each parcel. An infeasible or limited run has null assignments. Assignments tried counts candidates explored after forward checking. Runtime measures the solver only.
 
 The scheduler accepts fixed assignments, unavailable vehicle-slot pairs, and closed depot slots. Disruption-triggered rescheduling and late deferral still need fleet simulation state and an agreed travel-budget rule.
+
+## Min-conflicts
+
+The scheduler accepts method=minConflicts and a random seed. It first checks for empty domains, then greedily initializes an assignment. On each step it chooses a conflicted variable and prefers a minimum-conflict value, with a 5% random walk to leave plateaus. Fixed assignments never move. The generic solver retains the best assignment seen. The scheduler returns a usable Schedule only when every constraint is satisfied. A step-limit result with remaining conflicts does not prove infeasibility.
+
+Run python -m experiments.MinConflictsExperiments for the stamped five-seed results in outputs/min_conflicts.csv. The generated stress day uses the rules above. The feasible comparison fixture keeps 128 parcels and their generated classes, moves the destinations to a short common trip, and widens windows within the existing horizon.

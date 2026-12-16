@@ -232,4 +232,5 @@ Change λ via POST /params with the riskLambda override and reset it via POST /p
 | A1 Fleet inputs | Seeded daily, stress and rush parcels plus shared schedule types. |
 | A2 Fleet CSP | Six constraints implemented. The 130-unit slot leaves 39 daily parcels with empty domains. See docs/CspModel.md. |
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
+| A4 Min-conflicts | Seeded local repair, fixed assignments, conflict reporting and five-seed stress comparison implemented. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
