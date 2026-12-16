@@ -20,7 +20,18 @@ def percentileSlotCost(planner, depot, parcels):
 
 
 class FleetCsp:
-    def __init__(self, instance, parcels, rivalHome, *, fixed=None, unavailable=(), closedSlots=()):
+    def __init__(
+        self,
+        instance,
+        parcels,
+        rivalHome,
+        *,
+        fixed=None,
+        unavailable=(),
+        closedSlots=(),
+        planner=None,
+        budget=None,
+    ):
         self.project = instance.project
         self.depot = instance.start
         self.rivalHome = rivalHome
@@ -32,8 +43,8 @@ class FleetCsp:
             raise ValueError("fixed assignments must refer to known parcels")
         self.unavailable = frozenset(unavailable)
         self.closedSlots = frozenset(closedSlots)
-        self.planner = Planner(World(instance))
-        self.slotBudget = percentileSlotCost(self.planner, self.depot, parcels)
+        self.planner = Planner(World(instance)) if planner is None else planner
+        self.slotBudget = percentileSlotCost(self.planner, self.depot, parcels) if budget is None else budget
         self.routeCosts = {}
         self.domains = {}
         for parcel in parcels:

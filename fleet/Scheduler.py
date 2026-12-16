@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from time import perf_counter
 
 import numpy as np
 
@@ -67,3 +68,38 @@ def schedule(
         conflicts,
         steps,
     )
+
+
+def reschedule(instance, parcels, rivalHome, slot, budget, *, planner, unavailable=(), closedSlots=()):
+    """Place pending parcels in the remaining horizon, preserving original delivery windows for scoring."""
+    started = perf_counter()
+    if not parcels:
+        return Schedule(()), (), 0, perf_counter() - started
+    horizon = instance.project.horizonSlots
+    extended = [
+        replace(parcel, windowStart=max(slot, parcel.windowStart), windowEnd=horizon) for parcel in parcels
+    ]
+    model = FleetCsp(
+        instance,
+        extended,
+        rivalHome,
+        unavailable=unavailable,
+        closedSlots=closedSlots,
+        planner=planner,
+        budget=budget,
+    )
+    assignment = {}
+    deferred = []
+    tried = 0
+    ordered = sorted(parcels, key=lambda parcel: (parcel.windowEnd, len(model.domain(parcel.id)), parcel.id))
+    for parcel in ordered:
+        values = sorted(model.domain(parcel.id), key=lambda value: (value[1], value[0]))
+        for value in values:
+            tried += 1
+            if model.consistent(parcel.id, value, assignment):
+                assignment[parcel.id] = value
+                break
+        else:
+            deferred.append(parcel.id)
+    updated = tuple(Assignment(parcel, *position) for parcel, position in sorted(assignment.items()))
+    return Schedule(updated), tuple(deferred), tried, perf_counter() - started

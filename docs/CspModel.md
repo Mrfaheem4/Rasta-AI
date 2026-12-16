@@ -27,7 +27,7 @@ The solver chooses the variable with the fewest remaining values, preferring the
 
 The stamped GET /schedule endpoint reports feasible, infeasible, or limit status. An infeasible response includes the IDs of parcels with no legal domain and the slot budget. A feasible response contains the vehicle and slot for each parcel. An infeasible or limited run has null assignments. Assignments tried counts candidates explored after forward checking. Runtime measures the solver only.
 
-The scheduler accepts fixed assignments, unavailable vehicle-slot pairs, and closed depot slots. Disruption-triggered rescheduling and late deferral still need fleet simulation state and an agreed travel-budget rule.
+The scheduler accepts fixed assignments, unavailable vehicle-slot pairs, and closed depot slots. Disruption repair preserves delivered and onboard parcels. It tries pending parcels in deadline order and uses the earliest feasible remaining slot, including slots beyond the original window. Parcels with no legal placement are reported as deferred and count toward lateIncludingDeferred. Cargo on a broken-down van stays onboard and remains undelivered. The default strict day is still infeasible under the current slot budget.
 
 ## Min-conflicts
 

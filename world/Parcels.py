@@ -15,7 +15,7 @@ def generateParcels(instance, count, purpose, *, firstId=0, earliest=0, includeS
         raise ValueError("parcel windows must fit inside the scheduling horizon")
 
     destinations = list(instance.stops) if includeStops else []
-    if count < max(len(destinations), len(project.specialClasses)):
+    if count < len(destinations) or (includeStops and count < len(project.specialClasses)):
         raise ValueError("the parcel count must cover the required stops and special classes")
 
     seed = int.from_bytes(sha256(f"{instance.instanceId}:{purpose}".encode()).digest()[:8], "big")
@@ -27,7 +27,7 @@ def generateParcels(instance, count, purpose, *, firstId=0, earliest=0, includeS
     probabilities = [0.7, *([0.3 / len(special)] * len(special))] if special else [1.0]
     parcelClasses = rng.choice(("standard", *special), size=count, p=probabilities)
     specialIndices = rng.permutation(count)[: len(special)]
-    for index, parcelClass in zip(specialIndices, special, strict=True):
+    for index, parcelClass in zip(specialIndices, special[:count], strict=True):
         parcelClasses[index] = parcelClass
 
     starts = rng.integers(earliest, latest + 1, size=count)

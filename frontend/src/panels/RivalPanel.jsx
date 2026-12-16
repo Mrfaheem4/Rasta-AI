@@ -6,6 +6,12 @@ const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 function fleetEventLabel(event) {
   const vehicle = event.vehicle === undefined ? "" : "V" + event.vehicle;
   switch (event.type) {
+    case "disruption": return {
+      rush_parcel: event.target + " rush parcels arrived",
+      depot_outage: "Depot closed for " + event.target + " slot(s)",
+      vehicle_breakdown: "V" + event.target + " broke down",
+    }[event.kind] ?? event.kind;
+    case "reschedule": return event.reassigned + " reassigned · " + event.deferred.length + " deferred";
     case "slotStart": return "Slot started";
     case "loaded": return vehicle + " loaded " + event.parcels.map((id) => "P" + id).join(", ");
     case "delivered": return vehicle + " delivered P" + event.parcel;
@@ -27,6 +33,7 @@ function FleetDetails({ frame, metrics }) {
       <div><dt>Thefts</dt><dd>{metrics.thefts}</dd></div>
       <div><dt>Rival blocks</dt><dd>{metrics.rivalBlocks}</dd></div>
       <div><dt>Replans</dt><dd>{metrics.replans}</dd></div>
+      {metrics.deferred > 0 && <div><dt>Deferred</dt><dd>{metrics.deferred}</dd></div>}
     </dl>
     <h4 className="replayHeading">Events on this frame</h4>
     {frame.events.length > 0 ? <ul className="fleetEvents">
@@ -51,6 +58,7 @@ function SingleVehicleDetails({ frame, frames, index }) {
 export function RivalPanel({ onReplay, request }) {
   const [episode, setEpisode] = useState(null);
   const [source, setSource] = useState("fleet");
+  const [disrupted, setDisrupted] = useState(false);
   const [scheduler, setScheduler] = useState("roundRobin");
   const [rival, setRival] = useState("blocker");
   const [index, setIndex] = useState(0);
@@ -64,6 +72,11 @@ export function RivalPanel({ onReplay, request }) {
   const frames = episode?.frames ?? [];
   const last = Math.max(0, frames.length - 1);
   const frame = frames[index];
+  const disruptionFrames = fleet && disrupted
+    ? frames.flatMap((item, frameIndex) => item.events
+      .filter((event) => event.type === "disruption")
+      .map((event) => ({ frameIndex, slot: item.slot, event })))
+    : [];
   const running = playing && index < last;
   const positionLabel = fleet && frame
     ? "Slot " + frame.slot + " · Turn " + frame.turn + " · Frame " + (index + 1) + " of " + frames.length
@@ -100,7 +113,7 @@ export function RivalPanel({ onReplay, request }) {
         return;
       }
 
-      const result = await request("/day?mode=" + scheduler + "&seed=0", undefined, controller.signal);
+      const result = await request("/day?mode=" + scheduler + "&seed=0&disrupted=" + disrupted, undefined, controller.signal);
       if (controller.signal.aborted) return;
       if (result.status === "completed") {
         setEpisode({ frames: result.log, metrics: result.metrics });
@@ -147,6 +160,16 @@ export function RivalPanel({ onReplay, request }) {
           <option value="passive">Passive</option>
         </select>
       </label>}
+      {fleet && <label className="riskField">
+        Day scenario
+        <select value={disrupted ? "disrupted" : "normal"} disabled={loading} onChange={(event) => {
+          resetReplay();
+          setDisrupted(event.target.value === "disrupted");
+        }}>
+          <option value="normal">Normal day</option>
+          <option value="disrupted">Disrupted day</option>
+        </select>
+      </label>}
       <button type="button" disabled={loading} onClick={loadEpisode}>
         {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
       </button>
@@ -174,6 +197,14 @@ export function RivalPanel({ onReplay, request }) {
             setIndex(Number(event.target.value));
           }} />
         </label>
+        {disruptionFrames.length > 0 && <nav aria-label="Disruption timeline">
+          {disruptionFrames.map(({ frameIndex, slot, event }) => (
+            <button key={frameIndex} type="button" onClick={() => {
+              setPlaying(false);
+              setIndex(frameIndex);
+            }}>Slot {slot} · {fleetEventLabel(event)}</button>
+          ))}
+        </nav>}
         {fleet ? <FleetDetails frame={frame} metrics={episode.metrics} />
           : <SingleVehicleDetails frame={frame} frames={frames} index={index} />}
       </>}

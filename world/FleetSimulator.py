@@ -41,6 +41,10 @@ class FleetDay:
         self.rng = np.random.default_rng(seed)
         if rivalHome is None:
             rivalHome = rivalStartFor(self.world, np.random.default_rng(seed))
+        self.rivalHome = rivalHome
+        self.disabledVans = set()
+        self.closedSlots = set()
+
         self.rival = Simulator(self.world, self.rng, rivalHome)
         self.rivalPolicies = {}
         self.parcels = {parcel.id: parcel for parcel in parcels}
@@ -63,6 +67,7 @@ class FleetDay:
                 raise ValueError("assignment uses an incompatible vehicle")
             assigned.add(parcel.id)
             self.loads[assignment.slot].append(assignment)
+        self.deferred = self.parcels.keys() - assigned
         self.baysUsed = set()
         self.slot = 0
         self.turn = 0
@@ -71,17 +76,19 @@ class FleetDay:
         self.slips = 0
         self.log = []
 
-    def startSlot(self, slot):
+    def startSlot(self, slot, callbacks=()):
         self.slot = slot
         self.baysUsed.clear()
         for van in self.vans:
             van.remaining = self.perSlot
+        for callback in callbacks:
+            callback(self, slot)
         for assignment in self.loads[slot]:
             self.vans[assignment.vehicle].waiting.append(assignment.parcelId)
         self.record([{"type": "slotStart"}])
 
     def load(self, van):
-        if van.cell != self.instance.start or not van.waiting:
+        if self.slot in self.closedSlots or van.cell != self.instance.start or not van.waiting:
             return None
         if van.id not in self.baysUsed and len(self.baysUsed) >= self.project.chargingBays:
             return None
@@ -108,7 +115,7 @@ class FleetDay:
             events.append({"type": "delivered", "vehicle": van.id, "parcel": parcel})
 
     def move(self, van, events):
-        if van.remaining <= 0:
+        if van.id in self.disabledVans or van.remaining <= 0:
             return False
         loaded = self.load(van)
         if loaded is not None:
@@ -168,7 +175,7 @@ class FleetDay:
         return True
 
     def rivalTurn(self, events):
-        loaded = [van for van in self.vans if van.cargo]
+        loaded = [van for van in self.vans if van.cargo and van.id not in self.disabledVans]
         if not loaded:
             return False
         target = max(loaded, key=lambda van: (len(van.cargo), -van.id))
@@ -211,9 +218,7 @@ class FleetDay:
 
     def run(self, onSlotStart=()):
         for slot in range(self.project.horizonSlots):
-            self.startSlot(slot)
-            for callback in onSlotStart:
-                callback(self, slot)
+            self.startSlot(slot, onSlotStart)
             # A turn requires a van to move or a blocking rival to get a chance to move.
             # The cap bounds repeated blocked turns even when no travel budget is spent.
             maxTurns = 2 * math.ceil(self.perSlot / min(2, *self.instance.terrainCost.values()))
@@ -234,7 +239,14 @@ class FleetDay:
         for parcel in self.parcels.values():
             delivered = self.delivered.get(parcel.id)
             onTime = delivered is not None and parcel.windowStart <= delivered < parcel.windowEnd
-            outcomes.append({"parcel": parcel.id, "deliveredSlot": delivered, "onTime": onTime})
+            outcomes.append(
+                {
+                    "parcel": parcel.id,
+                    "deliveredSlot": delivered,
+                    "onTime": onTime,
+                    "deferred": parcel.id in self.deferred,
+                }
+            )
         onTime = sum(outcome["onTime"] for outcome in outcomes)
         late = sum(slot >= self.parcels[parcel].windowEnd for parcel, slot in self.delivered.items())
         early = len(self.delivered) - onTime - late
@@ -245,7 +257,9 @@ class FleetDay:
                 "onTime": onTime,
                 "early": early,
                 "late": late,
+                "lateIncludingDeferred": late + len(self.deferred),
                 "onTimeRate": onTime / len(outcomes) if outcomes else 0,
+                "deferred": len(self.deferred),
                 "undelivered": len(outcomes) - len(self.delivered),
                 "totalCost": sum(van.cost for van in self.vans),
                 "slips": self.slips,
