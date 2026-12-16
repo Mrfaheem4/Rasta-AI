@@ -218,6 +218,15 @@ MRV and forward checking are useful when tight windows or vehicle capabilities r
 Min-conflicts can repair a large complete assignment when valid moves remain available, but reaching its step limit does not prove infeasibility.
 The model still uses the team's original slot-budget rule.
 
+### E4 dispatch configuration comparison
+
+The comparison uses the same generated parcels and rival seed for all configurations within a normal or disrupted day.
+C0 dispatches by round robin. C1 and C2 use the same strict CSP assignment. C2 plans on the risk map for the active slot and records the original travel cost.
+The disrupted cases use the F6 repair policy at each configured event, including in C0.
+An infeasible or limited schedule has no outcome metrics. Differences are computed only for seeds where both configurations completed.
+The strict daily budget prevents a complete CSP assignment on the official parcel set, so those runs cannot establish a CSP or risk-routing benefit.
+Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for three. The per-day CSV records infeasible cases, and the aggregate table and figure mark unavailable metrics.
+
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
 - Every algorithm lives in `algo/` and is reused from there.
@@ -246,4 +255,5 @@ The model still uses the team's original slot-budget rule.
 | A5 CSP experiments | Ten-seed daily and stress comparisons, scaling plot and feasible backtracking ablation are reproducible. |
 | A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline is registered. Integrated configuration comparison and model evaluation are pending. |
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 runs rush parcels, depot outages and vehicle breakdowns and logs the resulting reschedule. |
+| E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

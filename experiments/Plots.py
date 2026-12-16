@@ -128,5 +128,42 @@ def cspScaling(summary, methods):
     return fig
 
 
+def configurationComparison(summary, configs, scenarios, metrics):
+    table = {(scenario, config, metric): (mean, ci) for scenario, config, metric, _, mean, ci in summary}
+    fig, axes = plt.subplots(1, len(metrics), figsize=(13, 3.8), layout="constrained")
+    titles = ("On-time rate", "Route cost", "Thefts", "Rival blocks", "Late incl. deferred")
+    for ax, metric, title in zip(axes, metrics, titles, strict=True):
+        for index, config in enumerate(configs):
+            offset = (index - 1) * 0.24
+            for group, scenario in enumerate(scenarios):
+                mean, ci = table[scenario, config, metric]
+                if mean is None:
+                    ax.text(
+                        group + offset,
+                        0.025,
+                        "n/a",
+                        transform=ax.get_xaxis_transform(),
+                        fontsize=7,
+                        ha="center",
+                    )
+                else:
+                    ax.bar(
+                        group + offset,
+                        mean,
+                        width=0.22,
+                        yerr=ci,
+                        capsize=3,
+                        color=f"C{index}",
+                        label=config if group == 0 else None,
+                    )
+        ax.set_title(title)
+        ax.set_xticks(range(len(scenarios)), scenarios, rotation=20)
+        ax.set_xlim(-0.5, len(scenarios) - 0.5)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=f"C{i}") for i in range(len(configs))]
+    fig.legend(handles, configs, loc="upper center", ncol=len(configs))
+    fig.get_layout_engine().set(rect=(0, 0.08, 1, 0.82))
+    return fig
+
+
 if __name__ == "__main__":
     main()

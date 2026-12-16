@@ -37,7 +37,10 @@ class FleetDay:
         self.perSlot = perSlot
         self.world = World(instance)
         self.basePlanner = Planner(self.world)
-        self.planner = self.basePlanner if costMap is None else Planner(self.world, costMap)
+        self.slotCostMap = costMap if callable(costMap) else None
+        self.planner = (
+            self.basePlanner if costMap is None or self.slotCostMap else Planner(self.world, costMap)
+        )
         self.rng = np.random.default_rng(seed)
         if rivalHome is None:
             rivalHome = rivalStartFor(self.world, np.random.default_rng(seed))
@@ -79,6 +82,10 @@ class FleetDay:
     def startSlot(self, slot, callbacks=()):
         self.slot = slot
         self.baysUsed.clear()
+        if self.slotCostMap is not None:
+            self.planner = Planner(self.world, self.slotCostMap(slot))
+            for van in self.vans:
+                van.route.clear()
         for van in self.vans:
             van.remaining = self.perSlot
         for callback in callbacks:
