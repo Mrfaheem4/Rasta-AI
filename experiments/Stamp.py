@@ -1,13 +1,11 @@
 import csv
-from pathlib import Path
 
 import matplotlib
 
 from core.Config import stampLine
+from core.Output import outputDirectory, recordOutput
 
 matplotlib.use("Agg")
-
-outDir = Path(__file__).resolve().parents[1] / "outputs"
 
 
 def fmt(value):
@@ -24,25 +22,29 @@ def printTable(title, header, rows):
 
 
 def writeCsv(name, header, rows):
-    outDir.mkdir(exist_ok=True)
-    with open(outDir / name, "w", newline="", encoding="utf-8") as f:
+    path = outputDirectory.get() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as f:
         f.write(f"# {stampLine}\n")
         writer = csv.writer(f)
         writer.writerow(header)
         writer.writerows(rows)
+    recordOutput(path)
 
 
 def readCsv(name):
     """Returns (header, rows as lists of strings); skips the '#' stamp line."""
-    with open(outDir / name, encoding="utf-8") as f:
+    with open(outputDirectory.get() / name, encoding="utf-8") as f:
         reader = csv.reader(line for line in f if not line.startswith("#"))
         header = next(reader)
         return header, list(reader)
 
 
 def saveFigure(fig, name):
-    figDir = outDir / "figures"
+    figDir = outputDirectory.get() / "figures"
     figDir.mkdir(parents=True, exist_ok=True)
     fig.text(0.01, 0.005, stampLine, fontsize=7, ha="left", va="bottom")
-    fig.savefig(figDir / name, dpi=150, bbox_inches="tight")
+    path = figDir / name
+    fig.savefig(path, dpi=150, bbox_inches="tight", metadata={"Description": stampLine})
+    recordOutput(path)
     return figDir / name

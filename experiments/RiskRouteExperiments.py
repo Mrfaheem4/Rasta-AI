@@ -39,6 +39,23 @@ def plotRoutes(risk, example, slot):
     plt.close(fig)
 
 
+def referenceRoute(instance):
+    slot = min(2, instance.project.horizonSlots - 1)
+    evidence = {"publicEvent": True}
+    risk = riskMap(instance, slot, evidence)
+    adjusted = applyRiskCosts(instance, risk)
+    world = World(instance)
+    plain = plan(instance, instance.start, instance.stops)
+    riskAware = plan(instance, instance.start, instance.stops, adjusted)
+    rows = [
+        (name, slot, instance.project.riskLambda, *routeCosts(world, result, adjusted, risk))
+        for name, result in (("plain", plain), ("riskAware", riskAware))
+    ]
+    header = ["route", "slot", "riskLambda", "baseCost", "adjustedCost", "meanCellDelayProbability"]
+    printTable("Reference depot route under both cost models", header, rows)
+    writeCsv("risk_reference.csv", header, rows)
+
+
 def routeStudy(instance):
     slot = min(2, instance.project.horizonSlots - 1)
     evidence = {"publicEvent": True}

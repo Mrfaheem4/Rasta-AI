@@ -65,7 +65,7 @@ def admissibilityExact():
             va="bottom",
             fontsize=8,
         )
-    ax.set_ylabel("states with h > h* (of 7656 checks)")
+    ax.set_ylabel("States with h > h*")
     ax.set_ylim(0, max(over) * 1.3 + 1)
     ax.set_title("Exact admissibility, one pending carried stop")
     plt.setp(ax.get_xticklabels(), rotation=15, ha="right")

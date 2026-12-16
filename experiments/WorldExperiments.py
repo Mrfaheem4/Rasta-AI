@@ -101,9 +101,9 @@ def gridFigure(instance, world):
     return fig, result.cost
 
 
-def main():
+def main(instance=None):
     print(stampLine)
-    instance = Instance.load()
+    instance = instance if instance is not None else Instance.load()
     world = World(instance)
     benchmarkPart(instance)
     fig, cost = gridFigure(instance, world)

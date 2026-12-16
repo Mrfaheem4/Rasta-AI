@@ -22,10 +22,15 @@ pip install -r requirements.txt
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python RunAll.py            # every experiment and figure (add --quick for a shorter run)
+python RunAll.py --no-llm   # full workloads for the available non-LLM experiments
+python RunAll.py --quick --no-llm
+python RunAll.py --quick --no-llm --set riskLambda=2.5 --output-dir outputs/viva-risk
 ```
-- Tables are printed with the group stamp and written as CSV to `outputs/`.
-- Figures are written as PNG to `outputs/figures/`.
+- Quick runs use two-stop route and scenario workloads, short rival episodes, 300 risk trips and three CSP seeds. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
+- `--set FIELD=VALUE` accepts repeatable instance overrides. Quote collections in the shell. `run_instance.csv` records the fleet size, risk weight and disruption settings used.
+- The runner writes per-module status and timing to `run_summary.csv` and audits the group stamp on generated CSVs and figures. Tables also print the stamp.
+- World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet-day, configuration comparison and model evaluation coverage depend on the corresponding modules being integrated.
+- Figures are written as PNG under each run directory's `figures/` subdirectory.
 - The city map for the frontend is built by `world.CityMap.buildCityMap()` from `data/osm/raw.json` (not committed).
 
 Run the API (FastAPI) for the frontend:

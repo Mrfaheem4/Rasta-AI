@@ -1,17 +1,15 @@
 import csv
 import math
 from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
 from pgmpy.inference import VariableElimination
 
+from core.Output import outputDirectory
 from risk.BayesNet import buildModel, estimateCpts, states
 from risk.TripSimulator import rushSlots
 from world.CostMap import buildCostMap
 from world.Regions import regionOf
-
-tripData = Path(__file__).resolve().parents[1] / "outputs" / "bn_runs.csv"
 
 
 @lru_cache(maxsize=1)
@@ -36,6 +34,7 @@ def riskMap(instance, slot, evidence=None):
         if name not in allowed or value not in states[name]:
             raise ValueError(f"invalid risk evidence: {name}={value!r}")
 
+    tripData = outputDirectory.get() / "bn_runs.csv"
     file = tripData.stat()
     inference = loadInference(tripData, file.st_mtime_ns, file.st_size)
     risk = np.full(instance.grid.shape, np.nan)

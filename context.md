@@ -244,4 +244,5 @@ The model still uses the team's original slot-budget rule.
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
 | A4 Min-conflicts | Seeded local repair, fixed assignments, conflict reporting and five-seed stress comparison implemented. |
 | A5 CSP experiments | Ten-seed daily and stress comparisons, scaling plot and feasible backtracking ablation are reproducible. |
+| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. Fleet-day, integrated configuration comparison and model evaluation are pending. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |

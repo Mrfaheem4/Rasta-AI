@@ -1,66 +1,141 @@
-"""Reproduce every experiment and figure: python RunAll.py [--quick]
-
-Modules run in order; a failing module is reported and the rest still run. The exit code is 1 if any failed.
-"""
+"""Reproduce the available experiment tables and figures."""
 
 import argparse
+import ast
 import importlib
 import importlib.util
 import inspect
-import sys
+import math
 import time
 import traceback
+from pathlib import Path
+
+from PIL import Image
 
 from core.Config import stampLine
-from experiments.Stamp import printTable
+from core.Instance import Instance
+from core.Output import collectOutputs, defaultOutput
+from experiments.Stamp import printTable, writeCsv
 
 modules = [
     "experiments.WorldExperiments",
     "experiments.RouteExperiments",
     "experiments.ScenarioExperiments",
     "experiments.GameExperiments",
+    "experiments.CspExperiments",
     "experiments.RiskExperiments",
     "experiments.BnExperiments",
-    "experiments.CspExperiments",
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]
 
 
-def runModule(name, quick):
+def runModule(name, quick, instance):
     main = importlib.import_module(name).main
-    if "quick" in inspect.signature(main).parameters:
-        main(quick=quick)
-    else:
-        main()
+    parameters = inspect.signature(main).parameters
+    options = {"quick": quick, "instance": instance}
+    main(**{name: value for name, value in options.items() if name in parameters})
+
+
+def readOverrides(items):
+    overrides = {}
+    for item in items:
+        key, separator, raw = item.partition("=")
+        if not separator or not key or not raw or key in {"grid", "instanceId", "project"}:
+            raise ValueError(f"expected a configurable field with a value: {item!r}")
+        try:
+            overrides[key] = ast.literal_eval(raw)
+        except (SyntaxError, ValueError):
+            overrides[key] = raw
+    instance = Instance.load(**overrides)
+    project = instance.project
+    if (
+        not isinstance(project.riskLambda, (float, int))
+        or not math.isfinite(project.riskLambda)
+        or project.riskLambda < 0
+    ):
+        raise ValueError("riskLambda must be a finite non-negative number")
+    if type(project.fleetSize) is not int or not 1 <= project.fleetSize <= len(project.vehicleCapabilities):
+        raise ValueError("fleetSize must fit the generated vehicle capability list")
+    return instance
+
+
+def unstamped(files):
+    missing = []
+    for path in sorted(files):
+        if path.suffix == ".csv":
+            with path.open(encoding="utf-8") as stream:
+                present = stream.readline().strip() == f"# {stampLine}"
+        elif path.suffix == ".png":
+            with Image.open(path) as image:
+                present = image.info.get("Description") == stampLine
+        else:
+            continue
+        if not present:
+            missing.append(path.name)
+    return missing
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--quick", action="store_true", help="passed to modules that accept quick=True")
+    parser.add_argument("--quick", action="store_true", help="run reduced workloads in outputs/quick")
+    parser.add_argument("--no-llm", action="store_true", help="skip the optional model evaluation")
+    parser.add_argument(
+        "--set", action="append", default=[], metavar="FIELD=VALUE", help="override an instance field"
+    )
+    parser.add_argument("--output-dir", type=Path, help="write this run's artifacts to this directory")
     args = parser.parse_args()
+    try:
+        instance = readOverrides(args.set)
+    except (TypeError, ValueError) as error:
+        parser.error(str(error))
+
+    directory = args.output_dir or (defaultOutput / "quick" if args.quick else defaultOutput)
     print(stampLine)
+    print(f"Output directory: {directory}")
     summary = []
-    for name in modules:
-        if importlib.util.find_spec(name) is None:
-            print(f"\n[skip] {name}: no such module")
-            summary.append((name, "skipped", 0.0))
-            continue
-        print(f"\n[run] {name}")
-        started = time.perf_counter()
-        try:
-            runModule(name, args.quick)
-            status = "ok"
-        except Exception:
-            traceback.print_exc()
-            status = "FAILED"
-        summary.append((name, status, time.perf_counter() - started))
-    printTable("RunAll summary", ["module", "status", "seconds"], summary)
-    failed = [name for name, status, _ in summary if status == "FAILED"]
-    if failed:
-        print(f"\n{len(failed)} module(s) failed: {', '.join(failed)}")
-    return 1 if failed else 0
+    with collectOutputs(directory):
+        writeCsv(
+            "run_instance.csv",
+            ["instance", "mode", "riskLambda", "fleetSize", "disruptions"],
+            [
+                (
+                    instance.instanceId,
+                    "quick" if args.quick else "full",
+                    instance.project.riskLambda,
+                    instance.project.fleetSize,
+                    instance.project.disruptions,
+                )
+            ],
+        )
+
+        for name in modules:
+            if name == "experiments.LlmExperiments" and args.no_llm:
+                print(f"[skip] {name}: --no-llm")
+                summary.append((name, "skipped by request", 0.0))
+                continue
+            if importlib.util.find_spec(name) is None:
+                print(f"[skip] {name}: module unavailable on this branch")
+                summary.append((name, "unavailable", 0.0))
+                continue
+            print(f"\n[run] {name}")
+            started = time.perf_counter()
+            try:
+                with collectOutputs(directory) as files:
+                    runModule(name, args.quick, instance)
+                    missing = unstamped(files)
+                if missing:
+                    raise ValueError("missing group stamp: " + ", ".join(missing))
+                status = "ok"
+            except Exception:
+                traceback.print_exc()
+                status = "FAILED"
+            summary.append((name, status, time.perf_counter() - started))
+        header = ["module", "status", "seconds"]
+        printTable("RunAll summary", header, summary)
+        writeCsv("run_summary.csv", header, summary)
+    return int(any(status == "FAILED" for _, status, _ in summary))
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

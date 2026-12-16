@@ -1,15 +1,13 @@
-import csv
 import itertools
 import time
-from pathlib import Path
 
 import numpy as np
 
 from algo.AlphaBeta import alphaBeta
 from algo.AStar import aStar
 from algo.Minimax import minimax
-from core.Config import stampLine
 from core.Instance import Instance
+from experiments.Stamp import printTable, writeCsv
 from game.Episode import drawMultiplier, runEpisode
 from game.Evaluation import Evaluation, defaultWeights, manhattan
 from game.MoveOrdering import orderMoves
@@ -20,26 +18,7 @@ from world.Heuristics import StopDistances, tunnelMst
 from world.Simulator import rivalStartFor
 from world.World import World
 
-outDir = Path(__file__).resolve().parents[1] / "outputs"
 positionCount = 10
-
-
-def printTable(title, header, rows):
-    print(f"\n== {title} ==")
-    print(stampLine)
-    lines = [header] + [[f"{v:.4g}" if isinstance(v, float) else str(v) for v in row] for row in rows]
-    widths = [max(len(line[i]) for line in lines) for i in range(len(header))]
-    for line in lines:
-        print("  ".join(v.ljust(w) for v, w in zip(line, widths, strict=True)))
-
-
-def writeCsv(name, header, rows):
-    outDir.mkdir(exist_ok=True)
-    with open(outDir / name, "w", newline="", encoding="utf-8") as f:
-        f.write(f"# {stampLine}\n")
-        writer = csv.writer(f)
-        writer.writerow(header)
-        writer.writerows(rows)
 
 
 def reachableCells(world: World):
@@ -54,13 +33,13 @@ def reachableCells(world: World):
     return sorted(seen)
 
 
-def buildPositions(world: World):
+def buildPositions(world: World, count=positionCount):
     """Seeded roots (agent, rival, deliveredMask, carriedMask): rival 2-4 cells from the agent."""
     rng = np.random.default_rng(int(world.instance.instanceId, 16))
     cells = reachableCells(world)
     full = (1 << len(world.instance.stops)) - 1
     roots = []
-    while len(roots) < positionCount:
+    while len(roots) < count:
         agent = cells[int(rng.integers(len(cells)))]
         candidates = sorted(c for c in windowOf(world, agent, defaultRadius) if 2 <= manhattan(agent, c) <= 4)
         if not candidates:
@@ -72,9 +51,9 @@ def buildPositions(world: World):
     return roots
 
 
-def nodeTable(world: World, roots, distances):
+def nodeTable(world: World, roots, distances, quick=False):
     evaluation = Evaluation(distances, defaultWeights, world)
-    maxDepth = world.instance.adversaryDepth
+    maxDepth = min(3, world.instance.adversaryDepth) if quick else world.instance.adversaryDepth
     header = [
         "depth",
         "minimaxNodes",
@@ -112,24 +91,29 @@ def seedBase(world: World) -> int:
     return int(world.instance.instanceId, 16)
 
 
-def playGame(world, distances, weights, k, starts, optimalSteps, rivalKind="blocker"):
+def playGame(world, distances, weights, k, starts, optimalSteps, rivalKind="blocker", quick=False):
     """Scenario k: rival start from default_rng(base + k); episode slips from the same seed."""
     if k not in starts:
         starts[k] = rivalStartFor(world, np.random.default_rng(seedBase(world) + k))
     agent = DeliveryAgent(world, distances, weights, depth=agentDepth)
     rival = BlockerRival(world, distances) if rivalKind == "blocker" else PassiveRival()
     rng = np.random.default_rng(seedBase(world) + k)
-    return runEpisode(world, rng, agent, rival, starts[k], drawMultiplier * optimalSteps)
+    steps = drawMultiplier * optimalSteps
+    return runEpisode(world, rng, agent, rival, starts[k], min(40, steps) if quick else steps)
 
 
-def tuneWeights(world, distances, optimalSteps, starts):
+def tuneWeights(world, distances, optimalSteps, starts, quick=False):
     keys = list(tuneGrid)
     header = [*keys, "winRate", "meanDelivered", "meanCost"]
     rows, scored = [], []
-    for values in itertools.product(*tuneGrid.values()):
+    configurations = itertools.product(*tuneGrid.values())
+    games = 1 if quick else tuneSeeds
+    for values in itertools.islice(configurations, 1 if quick else None):
         weights = {**defaultWeights, **dict(zip(keys, values, strict=True))}
-        results = [playGame(world, distances, weights, k, starts, optimalSteps) for k in range(tuneSeeds)]
-        winRate = sum(r["outcome"] == "win" for r in results) / tuneSeeds
+        results = [
+            playGame(world, distances, weights, k, starts, optimalSteps, quick=quick) for k in range(games)
+        ]
+        winRate = sum(r["outcome"] == "win" for r in results) / games
         meanDelivered = float(np.mean([r["delivered"] for r in results]))
         meanCost = float(np.mean([r["cost"] for r in results]))
         rows.append((*values, winRate, meanDelivered, meanCost))
@@ -202,36 +186,39 @@ def replanningSummary(instance, results):
     return header, rows
 
 
-def main():
+def main(quick=False, instance=None):
     started = time.perf_counter()
-    instance = Instance.load()
+    instance = instance if instance is not None else Instance.load()
     world = World(instance)
     distances = StopDistances(world)
 
-    roots = buildPositions(world)
-    header, rows = nodeTable(world, roots, distances)
-    title = f"1) node counts, window radius {defaultRadius}, mean over {positionCount} seeded positions"
+    roots = buildPositions(world, 2 if quick else positionCount)
+    header, rows = nodeTable(world, roots, distances, quick)
+    title = f"1) node counts, window radius {defaultRadius}, mean over {len(roots)} seeded positions"
     printTable(title, header, rows)
     writeCsv("game_nodes.csv", header, rows)
 
     optimalSteps = len(aStar(DeliveryProblem(world), tunnelMst(distances)).actions)
     starts = {}
     t0 = time.perf_counter()
-    header, rows, best = tuneWeights(world, distances, optimalSteps, starts)
-    printTable(f"2) weight tuning, {tuneSeeds} games per config, best {best}", header, rows)
+    header, rows, best = tuneWeights(world, distances, optimalSteps, starts, quick)
+    printTable(f"2) weight tuning, {1 if quick else tuneSeeds} games per config, best {best}", header, rows)
     print(f"section 2 took {time.perf_counter() - t0:.1f}s")
     writeCsv("game_tuning.csv", header, rows)
 
     weights = {**defaultWeights, **best}
-    blocker = [playGame(world, distances, weights, k, starts, optimalSteps) for k in range(evalSeeds)]
+    games = 2 if quick else evalSeeds
+    blocker = [
+        playGame(world, distances, weights, k, starts, optimalSteps, quick=quick) for k in range(games)
+    ]
     passive = [
-        playGame(world, distances, weights, k, starts, optimalSteps, "passive") for k in range(evalSeeds)
+        playGame(world, distances, weights, k, starts, optimalSteps, "passive", quick) for k in range(games)
     ]
     header, rows = evaluationSummary(blocker)
-    printTable(f"3a) {evalSeeds} games, tuned weights vs BlockerRival", header, rows)
+    printTable(f"3a) {games} games, tuned weights vs BlockerRival", header, rows)
     writeCsv("game_eval.csv", header, rows)
     header, rows = evaluationSummary(passive)
-    printTable(f"3b) diagnostic: {evalSeeds} games, same seeds vs PassiveRival", header, rows)
+    printTable(f"3b) diagnostic: {games} games, same seeds vs PassiveRival", header, rows)
     writeCsv("game_eval_passive.csv", header, rows)
 
     header, rows = replanningSummary(instance, blocker)

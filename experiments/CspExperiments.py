@@ -77,7 +77,10 @@ def runTrial(model, case, seed, method, setupSeconds):
     )
 
 
-def ablation(instance, world, rivalHome):
+def ablation(rivalHome):
+    # Keep the feasible comparison fixture independent of viva fleet overrides.
+    instance = Instance.load()
+    world = World(instance)
     depot = instance.start
     planner = Planner(world)
     reachable = planner.distancesTo(depot).keys() - {depot}
@@ -98,8 +101,8 @@ def ablation(instance, world, rivalHome):
     return rows
 
 
-def main(quick=False):
-    instance = Instance.load()
+def main(quick=False, instance=None):
+    instance = instance if instance is not None else Instance.load()
     world = World(instance)
     rivalHome = rivalStartFor(world, np.random.default_rng(0))
     sizes = sorted({20, instance.project.parcelsPerDay, 80, instance.project.stressParcels})
@@ -151,7 +154,7 @@ def main(quick=False):
         "Daily and stress scheduler comparison", header, [row for row in summary if row[0] in official]
     )
     writeCsv(f"csp_comparison{suffix}.csv", header, summary)
-    ablationRows = ablation(instance, world, rivalHome)
+    ablationRows = ablation(rivalHome)
     printTable("Feasible fixture ablation", list(Trial._fields), ablationRows)
     writeCsv(f"csp_trials{suffix}.csv", Trial._fields, [*trials, *ablationRows])
     figure = Plots.cspScaling(summary, methods)

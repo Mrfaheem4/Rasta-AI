@@ -1,4 +1,3 @@
-import math
 import time
 from dataclasses import replace
 
@@ -9,11 +8,11 @@ from algo import aStar, greedy, ucs
 from core.Config import stampLine
 from core.Instance import Instance
 from experiments.Stamp import printTable, saveFigure, writeCsv
+from experiments.Stats import meanCi
 from world import DeliveryProblem, World
 from world.Heuristics import StopDistances, exactNearest, manhattanFarthest, manhattanNearest, tunnelMst
 
 scenarioCount = 30
-tCrit = 2.045  # two-sided 95% t value, 29 degrees of freedom
 eps = 1e-9
 samplesPerAblation = 30
 
@@ -22,24 +21,18 @@ def reachableCells(distances):
     return sorted(distances.toNode[0])  # cells that can reach stop 1: the main connected component
 
 
-def makeScenario(base, baseWorld, baseDistances, k):
+def makeScenario(base, baseWorld, baseDistances, k, quick=False):
     """Same grid, terrain and tunnels as the CMS instance; random reachable start and 4-6 stops."""
     rng = np.random.default_rng(int(base.instanceId, 16) + 1000 + k)
     tunnelEnds = set(baseWorld.tunnels)
     pool = [c for c in reachableCells(baseDistances) if c not in tunnelEnds]
     start = pool[int(rng.integers(len(pool)))]
     others = [c for c in pool if c != start]
-    picks = rng.choice(len(others), int(rng.integers(4, 7)), replace=False)
+    picks = rng.choice(len(others), 2 if quick else int(rng.integers(4, 7)), replace=False)
     inst = replace(base, start=start, stops=tuple(others[i] for i in picks))
     world = World(inst)
     world.tunnels = dict(baseWorld.tunnels)
     return inst, world
-
-
-def meanCi(values):
-    arr = np.asarray(values, dtype=float)
-    ci = tCrit * arr.std(ddof=1) / math.sqrt(len(arr)) if len(arr) > 1 else 0.0
-    return float(arr.mean()), float(ci)
 
 
 def configurations(world, distances):
@@ -56,10 +49,10 @@ def configurations(world, distances):
     ]
 
 
-def routeStudy(base, baseWorld, baseDistances):
+def routeStudy(base, baseWorld, baseDistances, count=scenarioCount, quick=False):
     records, failures, ablationB, gaps = [], [], [], []
-    for k in range(scenarioCount):
-        inst, world = makeScenario(base, baseWorld, baseDistances, k)
+    for k in range(count):
+        inst, world = makeScenario(base, baseWorld, baseDistances, k, quick)
         distances = StopDistances(world)
         results = {name: run() for name, run in configurations(world, distances)}
         optimal = results["UCS"].cost
@@ -89,7 +82,7 @@ def routeStudy(base, baseWorld, baseDistances):
     return records, failures, ablationB
 
 
-def depotStudy(base, baseWorld, baseDistances):
+def depotStudy(base, baseWorld, baseDistances, sampleCount=samplesPerAblation):
     """States with one stolen (uncarried) pending parcel: tunnelMst with vs without the depot node."""
     rng = np.random.default_rng(4242)
     cells = reachableCells(baseDistances)
@@ -101,7 +94,7 @@ def depotStudy(base, baseWorld, baseDistances):
     variants = {"full tunnelMst": full, "(c) no depot term": noDepot}
     nodes = {name: [] for name in variants}
     overs = {name: 0 for name in variants}
-    for _ in range(samplesPerAblation):
+    for _ in range(sampleCount):
         cell = cells[int(rng.integers(len(cells)))]
         delivered = 0
         while bin(baseWorld.fullMask & ~delivered).count("1") < 2:
@@ -120,14 +113,18 @@ def depotStudy(base, baseWorld, baseDistances):
     return nodes, overs
 
 
-def main():
+def main(quick=False, instance=None):
     print(stampLine)
     started = time.perf_counter()
-    base = Instance.load()
+    base = instance if instance is not None else Instance.load()
+    count = 3 if quick else scenarioCount
+    sampleCount = 3 if quick else samplesPerAblation
+    if quick:
+        base = replace(base, stops=base.stops[:2])
     baseWorld = World(base)
     baseDistances = StopDistances(baseWorld)
 
-    records, failures, ablationB = routeStudy(base, baseWorld, baseDistances)
+    records, failures, ablationB = routeStudy(base, baseWorld, baseDistances, count, quick)
     names = list(dict.fromkeys(r[1] for r in records))
     stats = {}
     for name in names:
@@ -166,16 +163,14 @@ def main():
         )
         for name, s in stats.items()
     ]
-    printTable(
-        f"Route configurations over {scenarioCount} scenarios (mean, 95% CI, t={tCrit})", header, tableRows
-    )
+    printTable(f"Route configurations over {count} scenarios (mean, 95% CI)", header, tableRows)
     writeCsv(
         "scenarios_route.csv",
         ["scenario", "config", "nodesExpanded", "runtime", "peakMemory", "cost", "optimal"],
         [(r[0], r[1], r[2], r[3], r[4], r[5], r[6]) for r in records],
     )
 
-    depotNodes, depotOver = depotStudy(base, baseWorld, baseDistances)
+    depotNodes, depotOver = depotStudy(base, baseWorld, baseDistances, sampleCount)
     exactRow = stats["A*+exactNearest"]
     fullRow = stats["A*+tunnelMst"]
     ablationB_nodes = meanCi([n for n, _ in ablationB])
@@ -200,9 +195,7 @@ def main():
     ]
     for name, nodes in depotNodes.items():
         m, ci = meanCi(nodes)
-        ablationRows.append(
-            (name, m, ci, None, depotOver[name], f"{samplesPerAblation} stolen-parcel states")
-        )
+        ablationRows.append((name, m, ci, None, depotOver[name], f"{sampleCount} stolen-parcel states"))
     ablationHeader = ["ablation", "nodesExpanded", "nodesCI95", "optimalPct", "overestimates", "note"]
     printTable("Ablations", ablationHeader, ablationRows)
     writeCsv("scenarios_ablation.csv", ablationHeader, ablationRows)
@@ -221,7 +214,7 @@ def main():
     ax.set_xticks(range(len(names)), names, rotation=25, ha="right")
     ax.set_yscale("log")
     ax.set_ylabel("nodes expanded (mean, 95% CI)")
-    ax.set_title(f"Nodes expanded per configuration over {scenarioCount} generated scenarios")
+    ax.set_title(f"Nodes expanded per configuration over {count} generated scenarios")
     print("saved", saveFigure(fig, "scenarios_nodes.png"))
     print(f"runtime {time.perf_counter() - started:.1f} s")
 

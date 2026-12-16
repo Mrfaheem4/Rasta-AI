@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 
 from algo import aStar, bfs, costField, greedy, ids, ucs
@@ -47,9 +49,9 @@ def consistency(problem, heuristics):
     return states
 
 
-def admissibility(problem, world, instance, heuristics, states):
+def admissibility(problem, world, instance, heuristics, states, sampleCount=30):
     rng = np.random.default_rng(int(instance.instanceId, 16))
-    picks = sorted(rng.choice(len(states), 30, replace=False))
+    picks = sorted(rng.choice(len(states), sampleCount, replace=False))
     samples = [states[i] for i in picks]
     trueCosts = [
         ucs(DeliveryProblem(world, start=cell, deliveredMask=mask, carriedMask=carried)).cost
@@ -60,7 +62,7 @@ def admissibility(problem, world, instance, heuristics, states):
     for name, h in heuristics.items():
         over = [h(s) - t for s, t in zip(samples, trueCosts, strict=True)]
         rows.append((name, len(samples), sum(d > eps for d in over), max(over)))
-    printTable("c) admissibility on 30 sampled states", header, rows)
+    printTable(f"c) admissibility on {sampleCount} sampled states", header, rows)
     writeCsv("admissibility.csv", header, rows)
 
 
@@ -112,7 +114,7 @@ def budgetRow(k, budget, name, r):
     return (k, budget, name, r.found, withinBudget, r.cost, r.nodesExpanded, r.peakMemory, r.runtime)
 
 
-def budgetComparison(world, instance, distances):
+def budgetComparison(world, instance, distances, budgets=(1_000, 10_000, 100_000)):
     header = ["stops", "budget", "algorithm", "found", "withinBudget"] + [
         "cost",
         "nodesExpanded",
@@ -126,7 +128,7 @@ def budgetComparison(world, instance, distances):
         sub = DeliveryProblem(world, stops=subset)
         astar = aStar(sub, tunnelMst(distances, stops=subset))
         depth = len(bfs(sub).actions) + 5
-        for budget in (1_000, 10_000, 100_000):
+        for budget in budgets:
             rows.append(budgetRow(k, budget, "IDS", ids(sub, maxDepth=depth, maxNodes=budget)))
             rows.append(budgetRow(k, budget, "A*+tunnelMst", astar))
     printTable(
@@ -135,9 +137,11 @@ def budgetComparison(world, instance, distances):
     writeCsv("ids_vs_astar.csv", header, rows)
 
 
-def main():
+def main(quick=False, instance=None):
     print(stampLine)
-    instance = Instance.load()
+    instance = instance if instance is not None else Instance.load()
+    if quick:
+        instance = replace(instance, stops=instance.stops[:2])
     world = World(instance)
     problem = DeliveryProblem(world)
     distances = StopDistances(world)
@@ -149,10 +153,13 @@ def main():
     }
     results = comparison(problem, heuristics)
     states = consistency(problem, heuristics)
-    admissibility(problem, world, instance, heuristics, states)
+    admissibility(problem, world, instance, heuristics, states, 3 if quick else 30)
     exactAdmissibility(instance, distances, heuristics)
     inadmissible(problem, distances, results["UCS"].cost)
-    budgetComparison(world, instance, distances)
+    if quick:
+        budgetComparison(world, instance, distances, budgets=(100, 1_000))
+    else:
+        budgetComparison(world, instance, distances)
 
 
 if __name__ == "__main__":

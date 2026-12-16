@@ -5,15 +5,15 @@ from dataclasses import asdict, fields
 import numpy as np
 
 from core.Instance import Instance
-from experiments.RiskRouteExperiments import routeStudy
+from experiments.RiskRouteExperiments import referenceRoute, routeStudy
 from experiments.Stamp import printTable, writeCsv
 from fleet.FleetCsp import slotCost
 from risk.TripSimulator import Trip, TripSimulator
 from world.Parcels import dailyParcels
 
 
-def main(quick=False):
-    instance = Instance.load()
+def main(quick=False, instance=None):
+    instance = instance if instance is not None else Instance.load()
     parcels = dailyParcels(instance)
     perSlot = slotCost(instance, parcels)
     simulator = TripSimulator(instance, perSlot)
@@ -39,7 +39,8 @@ def main(quick=False):
         "Risk marginals and observed delays", ["variable", "value", "count", "frequency", "P(delay)"], summary
     )
 
-    if not quick:
+    referenceRoute(instance)
+    if not quick and instance.project.riskLambda > 0:
         routeStudy(instance)
 
 
