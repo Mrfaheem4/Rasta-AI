@@ -35,6 +35,7 @@ function App() {
   const Panel = panels[panel];
   const [riskView, setRiskView] = useState({});
   const [replay, setReplay] = useState(null);
+  const [proposal, setProposal] = useState(null);
   const activeRisk = panel === "Risk" ? riskView : {};
   const visiblePlan = panel === "Risk" ? activeRisk.route : plan;
   const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
@@ -97,7 +98,9 @@ function App() {
               {Object.keys(panels).map((name) => <button key={name} type="button"
                 aria-pressed={panel === name} onClick={() => { if (panel !== name) { setRiskView({}); setReplay(null); setPanel(name); } }}>{name}</button>)}
             </nav>
-            <Panel instance={instance} onView={setRiskView} onReplay={setReplay} request={request} />
+            <Panel instance={instance} onView={setRiskView} onReplay={setReplay} onPlan={setPlan}
+              proposal={proposal} clearProposal={() => setProposal(null)}
+              onSchedule={(result) => { setProposal(result); setPanel("Schedule"); }} request={request} />
           </aside>
         </div>}
       </main>

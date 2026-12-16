@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import asdict, replace
 
 import numpy as np
 
@@ -72,6 +72,10 @@ def rescheduleDay(event, slot, vehicle=None, slots=None, count=None, parcelClass
         "event": event,
         "slot": slot,
         "fixedAssignments": len(fixedIds),
+        "fleetSize": project.fleetSize,
+        "horizonSlots": project.horizonSlots,
+        "slotCost": budget,
+        "parcels": [asdict(parcel) for parcel in pending],
         "assignments": [
             {"parcelId": item.parcelId, "vehicle": item.vehicle, "slot": item.slot}
             for item in proposed.assignments

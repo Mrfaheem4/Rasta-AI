@@ -122,6 +122,7 @@ def planRoute(
     segments = [[ctx.instance.stops[n - 1]] for n in (order or [])] + [None]
     states, total = [(cell, delivered, carried)], 0.0
     actions = []
+    nodesExpanded = 0
     stopCells = ctx.instance.stops
     for segment in segments:
         stops = None if segment is None else tuple(segment)
@@ -139,6 +140,7 @@ def planRoute(
         states.extend(result.path[1:])
         actions.extend(result.actions)
         total += result.cost
+        nodesExpanded += result.nodesExpanded
         cell, delivered, carried = result.path[-1]
     visits, seen = [], 0
     for state in states:
@@ -158,6 +160,8 @@ def planRoute(
         "steps": len(actions),
         "tunnelSteps": actions.count("teleport"),
         "stopVisitOrder": visits,
+        "path": [state[0] for state in states],
+        "nodesExpanded": nodesExpanded,
         "orderRespected": None if not order else visits[: len(order)] == list(order),
         "withinBudget": maxCost is None or total <= maxCost,
         "terrainSteps": terrainSteps,

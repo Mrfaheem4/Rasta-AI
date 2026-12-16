@@ -35,7 +35,7 @@ function ScheduleGrid({ schedule }) {
   );
 }
 
-export function SchedulePanel({ request }) {
+export function SchedulePanel({ request, proposal, clearProposal }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -52,7 +52,12 @@ export function SchedulePanel({ request }) {
 
   return (
     <section className="panel">
-      <h3>Fleet schedule</h3>
+      {proposal ? <>
+        <h3>Schedule repair proposal</h3>
+        <p>{proposal.assignments.length} proposed assignments · {proposal.deferred.length} deferred</p>
+        <ScheduleGrid schedule={proposal} />
+        <button type="button" onClick={clearProposal}>View nominal schedule</button>
+      </> : <><h3>Fleet schedule</h3>
       {error && <p role="alert">{error} <button type="button" onClick={() => {
         setError("");
         setAttempt(attempt + 1);
@@ -67,6 +72,7 @@ export function SchedulePanel({ request }) {
           <summary>{data.emptyDomains.length} parcels have no legal assignment</summary>
           <p>{data.emptyDomains.map((id) => "P" + id).join(", ")}</p>
         </details>}
+      </>}
       </>}
     </section>
   );

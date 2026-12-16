@@ -64,3 +64,10 @@ canvas { display: block; width: 100%; height: auto; background: #111c1c; border-
 .replayHeading { margin: 0; font-size: .85rem; }
 .fleetEvents { margin: 0; padding-left: 1.2rem; color: #c0d1c9; font-size: .83rem; }
 .fleetEvents li + li { margin-top: .25rem; }
+
+.dispatchForm { display: grid; gap: .6rem; }
+.dispatchForm textarea { font: inherit; color: inherit; background: #182925; border: 1px solid #40544d; border-radius: 6px; padding: .45rem; resize: vertical; }
+.dispatchTurn { display: grid; gap: .5rem; margin-top: .6rem; padding: .65rem; border: 1px solid #40544d; border-radius: 7px; }
+.dispatchTurn pre { margin: 0; padding: .45rem; overflow: auto; max-height: 12rem; background: #101a19; font-size: .73rem; }
+.dispatchTurn .validationAccepted { color: #bdf67c; }
+.dispatchTurn .validationRejected { color: #ffbec7; }
