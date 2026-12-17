@@ -250,7 +250,7 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | 3 Heuristics and route experiments (B) | done |
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
-| 6 LLM tools (D) | done; model download about 50% |
+| 6 LLM tools (D) | Validated direct tools and the Qwen 2B evaluation harness are available. The base weight file and model scores are pending. |
 | 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback uses the same controls. The Dispatcher panel runs validated tools, draws route results, and opens confirmed repair proposals in the schedule grid. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
@@ -261,11 +261,11 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Default day reports 39 empty domains. Late deferral and a fully feasible day remain pending. |
 | A4 Min-conflicts | Seeded local repair, fixed assignments, conflict reporting and five-seed stress comparison implemented. |
 | A5 CSP experiments | Ten-seed daily and stress comparisons, scaling plot and feasible backtracking ablation are reproducible. |
-| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline is registered. Integrated configuration comparison and model evaluation are pending. |
+| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline, configuration comparison, and direct dispatcher checks are registered and passed in the integrated Windows quick run. All 11 non-model modules passed with `python RunAll.py --quick --no-llm`. Full-workload integration and model evaluation remain pending. |
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 runs rush parcels, depot outages and vehicle breakdowns and logs the resulting reschedule. |
 | E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
 | E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
-| 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
+| 8 Report assets | Part A and figures are available. The integrated Windows quick run generated stamped tables and figures. Final report assembly and full-workload integration remain pending. |
 
 ## Lab 15 demo
 The E6 script is in docs/DemoScript.md. It covers the live demo, technical walkthrough, parameter drill and backup. Timed team rehearsals and the backup recording are pending.
