@@ -23,7 +23,7 @@ class QwenModel:
         self.torch = torch
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self.maxNewTokens = maxNewTokens
-        dtype = torch.float16 if self.device == "cuda" else torch.float32
+        dtype = torch.float16 if self.device == "cuda" else "auto"
         self.tokenizer = AutoTokenizer.from_pretrained(self.source, local_files_only=True)
         self.model = AutoModelForImageTextToText.from_pretrained(
             self.source, dtype=dtype, local_files_only=True

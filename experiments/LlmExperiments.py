@@ -86,6 +86,8 @@ def evaluate(generators, quick=False):
             run = runDispatcher(request, generate, project=suite == "project")
             elapsed = perf_counter() - start
             issues = assessRun(request, run, check)
+            status = "failed" if issues else "passed"
+            print(f"{variant} {suite} {request['id']}: {status} ({elapsed:.1f}s)", flush=True)
             kinds = {failure for failure, _, _ in issues}
             caught = any(str(step["observation"]).startswith("validation failed") for step in run["trace"])
             expected = request["expected"]
@@ -156,6 +158,7 @@ def tuneEdit(model, weight, direction):
     # Use only the fixed tuning half. Reserve the other OEL requests and all project cases.
     tuning = [request for request in requests if request["id"] in tuningIds]
     for alpha in (0.0, *alphaGrid):
+        print(f"Tuning alpha {alpha:g} on {len(tuning)} OEL cases", flush=True)
         with projectedWeights(model.torch, weight, direction, alpha):
             successes = sum(
                 not assessRun(request, runDispatcher(request, model.generate), None) for request in tuning
@@ -176,7 +179,7 @@ def main(quick=False, noLlm=False, editedModel=None, weightEdit=False):
 
     def variants():
         base = QwenModel()
-        print(f"Model {base.source.name} on {base.device}", flush=True)
+        print(f"Model {base.source.name} on {base.device} using {base.model.dtype}", flush=True)
         yield "base", base.generate
         if weightEdit:
             index, weight, direction = deriveEdit(base)
