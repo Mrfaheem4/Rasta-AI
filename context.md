@@ -151,15 +151,8 @@ On the two-stop depot case, A* finished under the highest caps at cost 172. IDS 
   - win: everything delivered within 3x the optimal step count
   - draw: within 6x
   - loss: otherwise
-- **Latest finished evaluation run** (the sidestep and no-camping fixes are still re-running):
-
-| Rival | Wins | Draws | Losses | Mean cost |
-|---|---|---|---|---|
-| Blocker | 1/30 | 0/30 | 29/30 | 2,985 |
-| Passive | 23/30 | 6/30 | 1/30 | 1,340 |
-
-- **What the deterministic assumption gets wrong:** observed slip was 0.355 against 0.350 expected. The planned cost was 463, but the real mean was much higher.
-- **Balance status (open issue):** the full-speed blocker results are saved in `outputs/game_eval_fullspeed.csv` for the failure analysis. A half-speed smoke test (3 games) still lost every game, with 7 to 41 thefts each. Theft triggers whenever the agent walks past a parked blocker, so theft balancing is still to do, and the full 30-game experiment has not been re-run with the current rules.
+- **Paired theft pilot:** Seeds 0–4 produced five losses under the default route planner. The eight-unit risk penalty produced one draw and four losses. Both policies recorded 134 thefts. With the default planner, 91 thefts happened during contest turns and 60 were within three Manhattan steps of the depot. The penalty reduced thefts during plan turns from 43 to 31, while contest thefts rose from 91 to 103.
+- **Reproduction:** Run `python -m experiments.GameExperiments --diagnose --threat-penalty 8 --output-dir outputs/theft-diagnostic` for the stamped per-turn log. Run `python -m experiments.GameExperiments --workers 3 --threat-penalty 8 --output-dir outputs/theft-balance-full` to tune on seeds 0–5, then evaluate both blocker policies and the passive rival on the paired seeds 6–35. The blocker searches at instance depth 6 and the agent contests at depth 4. The simulator keeps load-dependent slip, the theft cooldown, and its existing rival movement cadence.
 
 ## 6. LLM dispatcher (Project Task 4.2)
 - **Tools:**

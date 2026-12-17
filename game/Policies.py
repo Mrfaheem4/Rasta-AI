@@ -29,11 +29,13 @@ def memoized(h):
 
 
 class AvoidCell:
-    """Wraps a delivery problem so the given cell cannot be entered."""
+    """Block the rival cell and optionally add cost to nearby route steps."""
 
-    def __init__(self, problem, cell):
+    def __init__(self, problem, cell, penaltyCells=(), penalty=0):
         self.problem = problem
         self.cell = cell
+        self.penaltyCells = penaltyCells
+        self.penalty = penalty
 
     def initialState(self):
         return self.problem.initialState()
@@ -42,7 +44,10 @@ class AvoidCell:
         return self.problem.isGoal(state)
 
     def successors(self, state):
-        return (step for step in self.problem.successors(state) if step[1][0] != self.cell)
+        for action, nextState, cost in self.problem.successors(state):
+            cell = nextState[0]
+            if cell != self.cell:
+                yield action, nextState, cost + (self.penalty if cell in self.penaltyCells else 0)
 
 
 class DeliveryAgent:
@@ -51,13 +56,23 @@ class DeliveryAgent:
     rival with alphaBeta; a standoff (no progress for standoffWindow contest turns) is broken by
     following the rival-avoiding plan for escapeTurns."""
 
-    def __init__(self, world: World, distances: StopDistances, weights=defaultWeights, depth=4, radius=4):
+    def __init__(
+        self,
+        world: World,
+        distances: StopDistances,
+        weights=defaultWeights,
+        depth=4,
+        radius=4,
+        *,
+        threatPenalty=0,
+    ):
         self.world = world
         self.distances = distances
         self.heuristic = memoized(tunnelMst(distances))
         self.evaluation = Evaluation(distances, weights, world)
         self.depth = depth
         self.radius = radius
+        self.threatPenalty = threatPenalty
         self.route = None
         self.plannedCost = None
         self.inContest = False
@@ -67,6 +82,7 @@ class DeliveryAgent:
         self.lastTheft = False
         self.replans = 0
         self.slipReplans = 0
+        self.theftReplans = 0
         self.blockReplans = 0
         self.sidesteps = 0
         self.contestTurns = 0
@@ -82,10 +98,23 @@ class DeliveryAgent:
             pending = [c for c, bit in self.world.stopBit.items() if not s.deliveredMask & bit]
             seen = self.reachable(s.agent, s.rival)
             if all(c in seen for c in (*pending, self.world.instance.start)):
-                result = self.astar(AvoidCell(problem, s.rival))
+                threatCells = self.threatCells(s.rival) if self.threatPenalty else ()
+                result = self.astar(AvoidCell(problem, s.rival, threatCells, self.threatPenalty))
                 if result.found:
                     return result
         return self.astar(problem)
+
+    def threatCells(self, rival):
+        predicted = {
+            rival,
+            *(cell for action, cell, _ in self.world.neighbors(rival) if action != "teleport"),
+        }
+        return predicted | {
+            cell
+            for origin in predicted
+            for action, cell, _ in self.world.neighbors(origin)
+            if action != "teleport"
+        }
 
     def astar(self, problem):
         # A* without the @measured wrapper: planning inside an episode is not benchmarked
@@ -136,11 +165,15 @@ class DeliveryAgent:
             self.progress = []
             self.route = None
         nxt = self.nextCell(s)
-        blocked = nxt is not None and manhattan(nxt, s.rival) <= 1
+        blocked = nxt is not None and (
+            manhattan(nxt, s.rival) <= 1
+            or (self.threatPenalty and s.carriedMask and nxt in self.threatCells(s.rival))
+        )
         if self.route is None or not self.route or slipped or theft or blocked:
             self.replans += 1
             self.slipReplans += slipped
-            self.blockReplans += blocked
+            self.theftReplans += theft
+            self.blockReplans += bool(blocked)
             self.route = list(self.planFrom(s, avoid=blocked or self.escapeLeft > 0).actions)
         if not self.route or self.route[0] not in {m[0] for m in sim.legalMoves(s.agent, s.rival)}:
             return self.sidestep(sim, s)

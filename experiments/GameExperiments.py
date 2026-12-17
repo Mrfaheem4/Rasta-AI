@@ -1,13 +1,21 @@
+import argparse
 import itertools
 import time
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
+from functools import partial
+from pathlib import Path
 
 import numpy as np
 
 from algo.AlphaBeta import alphaBeta
 from algo.AStar import aStar
 from algo.Minimax import minimax
+from core.Config import stampLine
 from core.Instance import Instance
+from core.Output import collectOutputs, defaultOutput
 from experiments.Stamp import printTable, writeCsv
+from experiments.Stats import meanCi, wilson
 from game.Episode import drawMultiplier, runEpisode
 from game.Evaluation import Evaluation, defaultWeights, manhattan
 from game.MoveOrdering import orderMoves
@@ -84,25 +92,41 @@ tuneGrid = {"rivalDistance": [0.25, 1.0], "theftExposure": [-4.0, -8.0], "blocka
 tuneSeeds = 6
 evalSeeds = 30
 agentDepth = 4
-z95 = 1.96  # normal approximation for all 95% intervals
 
 
 def seedBase(world: World) -> int:
     return int(world.instance.instanceId, 16)
 
 
-def playGame(world, distances, weights, k, starts, optimalSteps, rivalKind="blocker", quick=False):
+def playGame(
+    world,
+    distances,
+    weights,
+    k,
+    starts,
+    optimalSteps,
+    rivalKind="blocker",
+    quick=False,
+    *,
+    threatPenalty=0,
+    trace=None,
+):
     """Scenario k: rival start from default_rng(base + k); episode slips from the same seed."""
     if k not in starts:
         starts[k] = rivalStartFor(world, np.random.default_rng(seedBase(world) + k))
-    agent = DeliveryAgent(world, distances, weights, depth=agentDepth)
+    agent = DeliveryAgent(world, distances, weights, depth=agentDepth, threatPenalty=threatPenalty)
     rival = BlockerRival(world, distances) if rivalKind == "blocker" else PassiveRival()
     rng = np.random.default_rng(seedBase(world) + k)
     steps = drawMultiplier * optimalSteps
-    return runEpisode(world, rng, agent, rival, starts[k], min(40, steps) if quick else steps)
+    return runEpisode(world, rng, agent, rival, starts[k], min(40, steps) if quick else steps, trace=trace)
 
 
-def tuneWeights(world, distances, optimalSteps, starts, quick=False):
+def playGames(world, distances, weights, seeds, starts, optimalSteps, *, runner=map, **options):
+    play = partial(playGame, world, distances, weights, starts=starts, optimalSteps=optimalSteps, **options)
+    return runner(play, seeds)
+
+
+def tuneWeights(world, distances, optimalSteps, starts, quick=False, *, runner=map, threatPenalty=0):
     keys = list(tuneGrid)
     header = [*keys, "winRate", "meanDelivered", "meanCost"]
     rows, scored = [], []
@@ -110,9 +134,20 @@ def tuneWeights(world, distances, optimalSteps, starts, quick=False):
     games = 1 if quick else tuneSeeds
     for values in itertools.islice(configurations, 1 if quick else None):
         weights = {**defaultWeights, **dict(zip(keys, values, strict=True))}
-        results = [
-            playGame(world, distances, weights, k, starts, optimalSteps, quick=quick) for k in range(games)
-        ]
+        results = list(
+            playGames(
+                world,
+                distances,
+                weights,
+                range(games),
+                starts,
+                optimalSteps,
+                runner=runner,
+                quick=quick,
+                threatPenalty=threatPenalty,
+            )
+        )
+        print(f"Completed weight configuration {len(rows) + 1}", flush=True)
         winRate = sum(r["outcome"] == "win" for r in results) / games
         meanDelivered = float(np.mean([r["delivered"] for r in results]))
         meanCost = float(np.mean([r["cost"] for r in results]))
@@ -120,14 +155,6 @@ def tuneWeights(world, distances, optimalSteps, starts, quick=False):
         scored.append(((winRate, meanDelivered, -meanCost), values))
     bestValues = max(scored, key=lambda item: item[0])[1]
     return header, rows, dict(zip(keys, bestValues, strict=True))
-
-
-def wilson(successes: int, n: int) -> tuple[float, float]:
-    p = successes / n
-    denom = 1 + z95 * z95 / n
-    center = (p + z95 * z95 / (2 * n)) / denom
-    half = z95 * np.sqrt(p * (1 - p) / n + z95 * z95 / (4 * n * n)) / denom
-    return max(center - half, 0.0), min(center + half, 1.0)
 
 
 def evaluationSummary(results):
@@ -138,10 +165,10 @@ def evaluationSummary(results):
         count = sum(r["outcome"] == outcome for r in results)
         low, high = wilson(count, n)
         rows.append((f"{outcome} rate", f"{count}/{n} = {count / n:.3f}", f"[{low:.3f}, {high:.3f}]"))
-    for metric in ("cost", "delivered", "thefts", "slips"):
+    for metric in ("cost", "delivered", "thefts", "slips", "replans", "theftReplans"):
         values = [r[metric] for r in results]
-        half = z95 * np.std(values, ddof=1) / np.sqrt(n)
-        rows.append((f"mean {metric}", f"{np.mean(values):.2f}", f"± {half:.2f}"))
+        mean, half = meanCi(values)
+        rows.append((f"mean {metric}", f"{mean:.2f}", f"± {half:.2f}"))
     return header, rows
 
 
@@ -149,6 +176,7 @@ def replanningSummary(instance, results):
     steps = sum(r["steps"] for r in results)
     replans = sum(r["replans"] for r in results)
     slipReplans = sum(r["slipReplans"] for r in results)
+    theftReplans = sum(r["theftReplans"] for r in results)
     blockReplans = sum(r["blockReplans"] for r in results)
     sidesteps = sum(r["sidesteps"] for r in results)
     agentStays = sum(r["agentStays"] for r in results)
@@ -171,6 +199,7 @@ def replanningSummary(instance, results):
     rows = [
         ("mean replans per game", f"{replans / len(results):.2f}"),
         ("  of which slip-triggered", f"{slipReplans / len(results):.2f}"),
+        ("  after a theft", f"{theftReplans / len(results):.2f}"),
         ("  of which rival-blocked", f"{blockReplans / len(results):.2f}"),
         ("mean sidesteps per game", f"{sidesteps / len(results):.2f}"),
         ("fraction of steps replanning", f"{replans / steps:.3f}"),
@@ -186,7 +215,54 @@ def replanningSummary(instance, results):
     return header, rows
 
 
-def main(quick=False, instance=None):
+def diagnosePolicies(threatPenalty, quick=False):
+    print(stampLine, flush=True)
+    world = World(Instance.load())
+    distances = StopDistances(world)
+    steps = len(aStar(DeliveryProblem(world), tunnelMst(distances)).actions)
+    starts, episodes, turns = {}, [], []
+    metrics = ("outcome", "delivered", "cost", "thefts", "replans")
+    for penalty in (0, threatPenalty):
+        for seed in range(1 if quick else 5):
+            trace = []
+            result = playGame(
+                world,
+                distances,
+                defaultWeights,
+                seed,
+                starts,
+                steps,
+                quick=quick,
+                threatPenalty=penalty,
+                trace=trace,
+            )
+            episodes.append((penalty, seed, *(result[key] for key in metrics)))
+            turns.extend((penalty, seed, *row) for row in trace)
+    header = ["penalty", "seed", *metrics]
+    printTable("Paired theft diagnostic", header, episodes)
+    writeCsv("game_policy_pilot.csv", header, episodes)
+    writeCsv(
+        "game_theft_turns.csv",
+        [
+            "penalty",
+            "seed",
+            "turn",
+            "agentBefore",
+            "rivalBefore",
+            "carriedBefore",
+            "mode",
+            "action",
+            "slipped",
+            "stolen",
+            "agentAfter",
+            "rivalAfter",
+            "carriedAfter",
+        ],
+        turns,
+    )
+
+
+def main(quick=False, instance=None, workers=1, threatPenalty=0):
     started = time.perf_counter()
     instance = instance if instance is not None else Instance.load()
     world = World(instance)
@@ -199,27 +275,66 @@ def main(quick=False, instance=None):
     writeCsv("game_nodes.csv", header, rows)
 
     optimalSteps = len(aStar(DeliveryProblem(world), tunnelMst(distances)).actions)
-    starts = {}
-    t0 = time.perf_counter()
-    header, rows, best = tuneWeights(world, distances, optimalSteps, starts, quick)
-    printTable(f"2) weight tuning, {1 if quick else tuneSeeds} games per config, best {best}", header, rows)
-    print(f"section 2 took {time.perf_counter() - t0:.1f}s")
-    writeCsv("game_tuning.csv", header, rows)
-
-    weights = {**defaultWeights, **best}
     games = 2 if quick else evalSeeds
-    blocker = [
-        playGame(world, distances, weights, k, starts, optimalSteps, quick=quick) for k in range(games)
-    ]
-    passive = [
-        playGame(world, distances, weights, k, starts, optimalSteps, "passive", quick) for k in range(games)
-    ]
+    seeds = range(tuneSeeds, tuneSeeds + games)
+    starts = {
+        k: rivalStartFor(world, np.random.default_rng(seedBase(world) + k)) for k in range(tuneSeeds + games)
+    }
+    with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as pool:
+        runner = pool.map if pool is not None else map
+        t0 = time.perf_counter()
+        header, rows, best = tuneWeights(
+            world, distances, optimalSteps, starts, quick, runner=runner, threatPenalty=threatPenalty
+        )
+        printTable(
+            f"2) weight tuning, {1 if quick else tuneSeeds} games per config, best {best}", header, rows
+        )
+        print(f"section 2 took {time.perf_counter() - t0:.1f}s")
+        writeCsv("game_tuning.csv", header, rows)
+        weights = {**defaultWeights, **best}
+        variants = {}
+        policies = [("blocker", "blocker", threatPenalty), ("passive", "passive", threatPenalty)]
+        if threatPenalty:
+            policies.append(("blocker baseline", "blocker", 0))
+        for label, rival, penalty in policies:
+            results = playGames(
+                world,
+                distances,
+                weights,
+                seeds,
+                starts,
+                optimalSteps,
+                runner=runner,
+                rivalKind=rival,
+                quick=quick,
+                threatPenalty=penalty,
+            )
+            variants[label] = []
+            for index, result in enumerate(results, 1):
+                variants[label].append(result)
+                if index % 5 == 0 or index == games:
+                    print(f"Completed {index}/{games} held-out games vs {label}", flush=True)
+    blocker, passive = variants["blocker"], variants["passive"]
+    metrics = ("outcome", "delivered", "cost", "steps", "thefts", "slips", "replans", "theftReplans")
+    writeCsv(
+        "game_trials.csv",
+        ["rival", "seed", "rivalStart", *metrics],
+        [
+            (rival, seed, starts[seed], *(result[key] for key in metrics))
+            for rival, results in variants.items()
+            for seed, result in zip(seeds, results, strict=True)
+        ],
+    )
     header, rows = evaluationSummary(blocker)
     printTable(f"3a) {games} games, tuned weights vs BlockerRival", header, rows)
     writeCsv("game_eval.csv", header, rows)
     header, rows = evaluationSummary(passive)
     printTable(f"3b) diagnostic: {games} games, same seeds vs PassiveRival", header, rows)
     writeCsv("game_eval_passive.csv", header, rows)
+    if threatPenalty:
+        header, rows = evaluationSummary(variants["blocker baseline"])
+        printTable(f"3c) {games} games, same seeds and weights without the route penalty", header, rows)
+        writeCsv("game_eval_baseline.csv", header, rows)
 
     header, rows = replanningSummary(instance, blocker)
     printTable("4) replanning under slip (blocker games)", header, rows)
@@ -228,4 +343,19 @@ def main(quick=False, instance=None):
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="Evaluate the rival game on disjoint tuning and held-out seeds."
+    )
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--diagnose", action="store_true", help="trace five fixed seeds for both policies")
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--output-dir", type=Path, default=defaultOutput)
+    parser.add_argument("--threat-penalty", type=int, default=0)
+    args = parser.parse_args()
+    if args.workers < 1 or args.threat_penalty < 0:
+        parser.error("workers must be positive and the threat penalty non-negative")
+    with collectOutputs(args.output_dir):
+        if args.diagnose:
+            diagnosePolicies(args.threat_penalty or 8, quick=args.quick)
+        else:
+            main(quick=args.quick, workers=args.workers, threatPenalty=args.threat_penalty)
