@@ -105,6 +105,10 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Ablation:** removing the MST term costs 200 times more node expansions, so most of the strength comes from the MST.
 - **Inadmissible variant:** weighted A* (w ≥ 1.5) returns 474 instead of 463, a 2.4% worse plan, with about 40% fewer expansions.
 
+The OEL scenario study compares the official instance and 30 seeded start-and-stop samples. The six-stop and three-stop runs use the same start and share the first three stops. BFS minimizes the number of actions on this graph. Since terrain and tunnel actions have different costs, its route cost can exceed the UCS optimum.
+
+The scenario runner caps BFS at 250,000 expanded nodes or six seconds, and DLS and IDS at 25,000 nodes or two seconds. Both depth-based methods also use depth 200. The stamped per-run CSVs retain each cutoff reason. Summary node counts, peak memory and elapsed times include unfinished searches. Cost means use only routes found, and the optimal percentage uses all attempts. See `scenarios_summary.csv`, `scenarios_summary_reduced.csv`, and `figures/scenarios_nodes.png`.
+
 ### 4.5 How niche is it?
 - **Known ingredients:**
   - The MST lower bound on a tour is the classic TSP heuristic, used for example in Russell & Norvig's TSP exercises.

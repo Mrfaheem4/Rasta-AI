@@ -34,11 +34,13 @@ def measured(search: Callable[..., SearchResult]) -> Callable[..., SearchResult]
     def wrapper(*args, **kwargs) -> SearchResult:
         tracemalloc.start()
         start = time.perf_counter()
-        result = search(*args, **kwargs)
-        result.runtime = time.perf_counter() - start
-        result.peakMemory = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-        return result
+        try:
+            result = search(*args, **kwargs)
+            result.runtime = time.perf_counter() - start
+            result.peakMemory = tracemalloc.get_traced_memory()[1]
+            return result
+        finally:
+            tracemalloc.stop()
 
     wrapper.__name__ = search.__name__
     return wrapper
