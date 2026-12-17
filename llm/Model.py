@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -9,13 +10,44 @@ def modelDirectory() -> Path:
     return Path(configured).expanduser().resolve() if configured else defaultModelDir
 
 
+def hasModelWeights(directory: Path) -> bool:
+    """Check locally for a complete single-file or indexed checkpoint."""
+    if not (directory / "config.json").is_file():
+        return False
+    for filename in ("model.safetensors", "pytorch_model.bin"):
+        direct = directory / filename
+        if direct.is_file() and direct.stat().st_size > 0:
+            return True
+        index = directory / f"{filename}.index.json"
+        if not index.is_file():
+            continue
+        try:
+            weightMap = json.loads(index.read_text(encoding="utf-8"))["weight_map"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if (
+            isinstance(weightMap, dict)
+            and weightMap
+            and all(
+                isinstance(name, str)
+                and bool(name)
+                and (directory / name).resolve().is_relative_to(directory.resolve())
+                and (directory / name).is_file()
+                and (directory / name).stat().st_size > 0
+                for name in weightMap.values()
+            )
+        ):
+            return True
+    return False
+
+
 class QwenModel:
     """Run deterministic text generation using local Qwen3.5 model files."""
 
     def __init__(self, maxNewTokens: int = 128, *, source: Path | None = None):
         self.source = source if source is not None else modelDirectory()
-        if not (self.source / "config.json").is_file():
-            raise FileNotFoundError(f"Qwen model config missing in {self.source}")
+        if not hasModelWeights(self.source):
+            raise FileNotFoundError(f"Qwen checkpoint is incomplete in {self.source}")
 
         import torch
         from transformers import AutoModelForImageTextToText, AutoTokenizer

@@ -9,7 +9,7 @@ from experiments.DispatchToolExperiments import passed
 from experiments.Stamp import printTable, writeCsv
 from experiments.Stats import wilson
 from llm.Dispatcher import runDispatcher, scoreRun
-from llm.Model import QwenModel, modelDirectory
+from llm.Model import QwenModel, hasModelWeights, modelDirectory
 from llm.Requests import projectRequests, requests
 from llm.WeightEdit import deriveEdit, projectedWeights
 
@@ -175,7 +175,7 @@ def tuneEdit(model, weight, direction, quick=False):
 
 def main(quick=False, noLlm=False, editedModel=None, weightEdit=False):
     print(stampLine, flush=True)
-    if noLlm or not (modelDirectory() / "config.json").is_file():
+    if noLlm or not hasModelWeights(modelDirectory()):
         print("Skipping dispatcher evaluation: model disabled or local weights unavailable.")
         return
 
