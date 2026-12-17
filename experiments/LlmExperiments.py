@@ -153,10 +153,12 @@ def evaluate(generators, quick=False):
     )
 
 
-def tuneEdit(model, weight, direction):
+def tuneEdit(model, weight, direction, quick=False):
     rows = []
     # Use only the fixed tuning half. Reserve the other OEL requests and all project cases.
     tuning = [request for request in requests if request["id"] in tuningIds]
+    if quick:
+        tuning = tuning[:2]
     for alpha in (0.0, *alphaGrid):
         print(f"Tuning alpha {alpha:g} on {len(tuning)} OEL cases", flush=True)
         with projectedWeights(model.torch, weight, direction, alpha):
@@ -166,7 +168,7 @@ def tuneEdit(model, weight, direction):
         rows.append((alpha, successes, len(tuning)))
     header = ["alpha", "passed", "requests"]
     printTable("Qwen weight edit tuning", header, rows)
-    writeCsv("llm_edit_tuning.csv", header, rows)
+    writeCsv("llm_edit_tuning_quick.csv" if quick else "llm_edit_tuning.csv", header, rows)
     # Choose the lowest nonzero alpha on a tie. Alpha zero is the tuning baseline.
     return max(rows[1:], key=lambda row: row[1])[0]
 
@@ -183,11 +185,11 @@ def main(quick=False, noLlm=False, editedModel=None, weightEdit=False):
         yield "base", base.generate
         if weightEdit:
             index, weight, direction = deriveEdit(base)
-            alpha = tuneEdit(base, weight, direction)
+            alpha = tuneEdit(base, weight, direction, quick)
             metadata = [(index, direction.numel(), alpha)]
             header = ["layer", "hiddenSize", "alpha"]
             printTable("Qwen weight edit selected", header, metadata)
-            writeCsv("llm_edit_selected.csv", header, metadata)
+            writeCsv("llm_edit_selected_quick.csv" if quick else "llm_edit_selected.csv", header, metadata)
             with projectedWeights(base.torch, weight, direction, alpha):
                 yield "edited", base.generate
         elif editedModel is not None:
