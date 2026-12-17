@@ -278,6 +278,7 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The default CSP day remains infeasible under the existing slot budget. F6 runs rush parcels, depot outages and vehicle breakdowns and logs the resulting reschedule. |
 | E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
 | E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
+| F3 OEL figures and memory limits | The official six-stop route comparison and two memory-limit cases produce stamped report figures. The Part A reflex example uses measured tunnel and walking costs. All 11 non-LLM modules passed the integrated Windows quick run with the new figures. |
 | 8 Report assets | Part A and figures are available. The integrated Windows quick run generated stamped tables and figures. Final report assembly and full-workload integration remain pending. |
 
 ## Lab 15 demo
