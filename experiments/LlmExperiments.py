@@ -11,6 +11,10 @@ from experiments.Stats import wilson
 from llm.Dispatcher import runDispatcher, scoreRun
 from llm.Model import QwenModel, modelDirectory
 from llm.Requests import projectRequests, requests
+from llm.WeightEdit import deriveEdit, projectedWeights
+
+alphaGrid = (0.25, 0.5, 1.0)
+tuningIds = frozenset(request["id"] for request in requests[::2])
 
 failureTypes = ("wrongTool", "inventedValue", "invalidArg", "noCall", "unsafeExecution", "wrongResult")
 
@@ -85,8 +89,11 @@ def evaluate(generators, quick=False):
             kinds = {failure for failure, _, _ in issues}
             caught = any(str(step["observation"]).startswith("validation failed") for step in run["trace"])
             expected = request["expected"]
+            case = (kinds, elapsed, caught)
             for group in ("all", expected["tool"] or "refusal"):
-                groups[variant, suite, group].append((kinds, elapsed, caught))
+                groups[variant, suite, group].append(case)
+            if suite == "oel" and not quick and request["id"] not in tuningIds:
+                groups[variant, "oelHeldOut", "all"].append(case)
             if issues:
                 failures.append(
                     (
@@ -144,16 +151,44 @@ def evaluate(generators, quick=False):
     )
 
 
-def main(quick=False, noLlm=False, editedModel=None):
+def tuneEdit(model, weight, direction):
+    rows = []
+    # Use only the fixed tuning half. Reserve the other OEL requests and all project cases.
+    tuning = [request for request in requests if request["id"] in tuningIds]
+    for alpha in (0.0, *alphaGrid):
+        with projectedWeights(model.torch, weight, direction, alpha):
+            successes = sum(
+                not assessRun(request, runDispatcher(request, model.generate), None) for request in tuning
+            )
+        rows.append((alpha, successes, len(tuning)))
+    header = ["alpha", "passed", "requests"]
+    printTable("Qwen weight edit tuning", header, rows)
+    writeCsv("llm_edit_tuning.csv", header, rows)
+    # Choose the lowest nonzero alpha on a tie. Alpha zero is the tuning baseline.
+    return max(rows[1:], key=lambda row: row[1])[0]
+
+
+def main(quick=False, noLlm=False, editedModel=None, weightEdit=False):
     print(stampLine, flush=True)
     if noLlm or not (modelDirectory() / "config.json").is_file():
         print("Skipping dispatcher evaluation: model disabled or local weights unavailable.")
         return
 
-    # Complete each evaluation before loading the next checkpoint.
     def variants():
-        yield "base", QwenModel().generate
-        if editedModel is not None:
+        base = QwenModel()
+        print(f"Model {base.source.name} on {base.device}", flush=True)
+        yield "base", base.generate
+        if weightEdit:
+            index, weight, direction = deriveEdit(base)
+            alpha = tuneEdit(base, weight, direction)
+            metadata = [(index, direction.numel(), alpha)]
+            header = ["layer", "hiddenSize", "alpha"]
+            printTable("Qwen weight edit selected", header, metadata)
+            writeCsv("llm_edit_selected.csv", header, metadata)
+            with projectedWeights(base.torch, weight, direction, alpha):
+                yield "edited", base.generate
+        elif editedModel is not None:
+            del base
             yield "edited", QwenModel(source=editedModel).generate
 
     evaluate(variants(), quick)
@@ -163,6 +198,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate the local dispatcher on OEL and project requests.")
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--no-llm", action="store_true")
-    parser.add_argument("--edited-model", type=Path, help="local directory containing the edited checkpoint")
+    edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--edited-model", type=Path, help="local directory containing the edited checkpoint")
+    edit.add_argument("--weight-edit", action="store_true", help="tune and apply the edit in memory")
     args = parser.parse_args()
-    main(args.quick, args.no_llm, args.edited_model)
+    main(args.quick, args.no_llm, args.edited_model, args.weight_edit)
