@@ -264,3 +264,6 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | E4 Configuration comparison | Paired study is reproducible. The strict daily slot budget still prevents C1 and C2 runs on the generated day. |
 | E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
 | 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
+
+## Lab 15 demo
+The E6 script is in docs/DemoScript.md. It covers the live demo, technical walkthrough, parameter drill and backup. Timed team rehearsals and the backup recording are pending.
