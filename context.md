@@ -109,6 +109,8 @@ The OEL scenario study compares the official instance and 30 seeded start-and-st
 
 The scenario runner caps BFS at 250,000 expanded nodes or six seconds, and DLS and IDS at 25,000 nodes or two seconds. Both depth-based methods also use depth 200. The stamped per-run CSVs retain each cutoff reason. Summary node counts, peak memory and elapsed times include unfinished searches. Cost means use only routes found, and the optimal percentage uses all attempts. See `scenarios_summary.csv`, `scenarios_summary_reduced.csv`, and `figures/scenarios_nodes.png`.
 
+In the full Windows run, BFS cost **525** on the official instance versus **463** from UCS. BFS found routes in 28 of 30 six-stop scenarios and all 30 three-stop scenarios. DLS found no six-stop routes and two three-stop routes before the cutoffs. IDS reached a cutoff in all 60 cases. These counts describe the fixed node and time limits on that run. A* with `tunnelMst` matched UCS on all 60 scenarios. It expanded 451 nodes on average for six stops, compared with 53,588 for UCS. The full study and ablations took 18 minutes 34 seconds on the Windows test machine.
+
 ### 4.5 How niche is it?
 - **Known ingredients:**
   - The MST lower bound on a tour is the classic TSP heuristic, used for example in Russell & Norvig's TSP exercises.
