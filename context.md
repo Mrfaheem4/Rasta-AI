@@ -163,6 +163,8 @@ The project ReAct prompt exposes `plan_route`, `simulate`, `reschedule`, and `qu
 Project calls are always validated. A valid repair action returns its exact tool and arguments for operator confirmation and stops the model loop. The direct execution entry point validates again after confirmation and returns a proposal with deferred IDs. It reconstructs the generated round-robin day up to the requested slot, preserves delivered and onboard parcels, and returns a proposal without persisting changes.
 Run `python -m experiments.DispatchToolExperiments` for the stamped direct baseline with ten valid project requests and three invalid ones. This benchmark is independent of the model and leaves the 20 original OEL requests available.
 
+Run `python -m experiments.LlmExperiments` for E3 once the base weights are installed. Add `--edited-model <local checkpoint directory>` to evaluate the edited weights on the same 20 OEL cases and 13 project cases (10 valid plus 3 traps). The stamped summary includes per-suite and per-tool Wilson intervals and end-to-end request latency. The failure CSV records one row per failed request, including the attempted actions and validation reasons. A successful repair request reaches the confirmation boundary during evaluation. Use `--quick` for a subset or `--no-llm` to skip. The real-model results and edited checkpoint remain pending.
+
 ## 7. Architecture
 | Folder | Contents |
 |---|---|

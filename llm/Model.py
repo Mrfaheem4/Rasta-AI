@@ -12,8 +12,8 @@ def modelDirectory() -> Path:
 class QwenModel:
     """Run deterministic text generation using local Qwen3.5 model files."""
 
-    def __init__(self, maxNewTokens: int = 128):
-        self.source = modelDirectory()
+    def __init__(self, maxNewTokens: int = 128, *, source: Path | None = None):
+        self.source = source if source is not None else modelDirectory()
         if not (self.source / "config.json").is_file():
             raise FileNotFoundError(f"Qwen model config missing in {self.source}")
 
