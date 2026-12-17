@@ -1,7 +1,9 @@
-from .SearchProblem import SearchProblem, SearchResult, buildResult, measured
+from .SearchProblem import SearchMemory, SearchProblem, SearchResult, buildResult, measured
 
 
-def depthLimited(problem: SearchProblem, limit: int, maxNodes: int | None = None):
+def depthLimited(
+    problem: SearchProblem, limit: int, maxNodes: int | None = None, *, memory: SearchMemory | None = None
+):
     """Unmeasured core shared with ids. Returns (path or None, nodesExpanded, cutoffHit).
 
     path is a list of (state, action, g) from the root to the goal.
@@ -14,6 +16,8 @@ def depthLimited(problem: SearchProblem, limit: int, maxNodes: int | None = None
 
     def visit(state, g: float, depth: int) -> bool:
         nonlocal nodesExpanded, cutoff
+        if memory is not None:
+            memory.observe(len(path))
         if problem.isGoal(state):
             return True
         if depth == limit:

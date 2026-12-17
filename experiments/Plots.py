@@ -74,28 +74,36 @@ def admissibilityExact():
 
 def idsVsAStar():
     header, rows = readCsv("ids_vs_astar.csv")
-    stops = sorted({int(float(r[header.index("stops")])) for r in rows})
-    fig, axes = plt.subplots(1, len(stops), figsize=(10, 4.5), squeeze=False)
-    for ax, k in zip(axes[0], stops, strict=True):
-        part = [r for r in rows if int(float(r[header.index("stops")])) == k]
-        ids = [r for r in part if r[header.index("algorithm")] == "IDS"]
-        astar = [r for r in part if r[header.index("algorithm")] != "IDS"]
-        budgets = column(ids, header, "budget")
-        ax.plot(budgets, column(ids, header, "nodesExpanded"), marker="o", label="IDS (node budget)")
-        ax.axhline(
-            column(astar, header, "nodesExpanded")[0],
-            color="seagreen",
-            linestyle="--",
-            label="A*+tunnelMst (no budget)",
+    cases = list(dict.fromkeys(labels(rows, header, "case")))
+    fig, axes = plt.subplots(1, len(cases), figsize=(6 * len(cases), 4.8), squeeze=False)
+    for ax, case in zip(axes[0], cases, strict=True):
+        bounds = []
+        for algorithm in ("A*", "IDS"):
+            part = [
+                row
+                for row in rows
+                if row[header.index("case")] == case and row[header.index("algorithm")] == algorithm
+            ]
+            peaks = [value / 1024 for value in column(part, header, "peakMemory")]
+            bounds = column(part, header, "byteCap")
+            stored = column(part, header, "storedCap")
+            states = labels(part, header, "status")
+            (line,) = ax.plot(range(len(part)), peaks, marker="o", label=algorithm)
+            for i, status in enumerate(states):
+                if status != "found":
+                    ax.scatter(i, peaks[i], color=line.get_color(), marker="x", s=95, zorder=4)
+        ax.plot(range(len(bounds)), [bound / 1024 for bound in bounds], "--", color="0.45", label="byte cap")
+        ax.set_xticks(
+            range(len(bounds)),
+            [f"{int(nodes)} / {int(bound / 1024)}" for nodes, bound in zip(stored, bounds, strict=True)],
         )
-        ax.set_xscale("log")
         ax.set_yscale("log")
-        ax.set_xlabel("maxNodes budget")
-        ax.set_ylabel("nodes expanded")
-        found = [r[header.index("found")] for r in ids]
-        ax.set_title(f"{k} stop(s): IDS found = {found}", fontsize=9)
-        ax.legend(fontsize=8)
-    fig.suptitle("IDS vs A* on subproblems")
+        ax.set_xlabel("stored nodes / KiB allowed")
+        ax.set_ylabel("peak traced KiB")
+        ax.set_title(case)
+        ax.legend()
+    fig.subplots_adjust(left=0.09, right=0.975, bottom=0.2, top=0.84, wspace=0.25)
+    fig.suptitle("A* and IDS memory usage (× = search stopped)")
     return fig
 
 

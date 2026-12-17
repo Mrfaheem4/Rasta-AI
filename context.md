@@ -111,6 +111,13 @@ The scenario runner caps BFS at 250,000 expanded nodes or six seconds, and DLS a
 
 In the full Windows run, BFS cost **525** on the official instance versus **463** from UCS. BFS found routes in 28 of 30 six-stop scenarios and all 30 three-stop scenarios. DLS found no six-stop routes and two three-stop routes before the cutoffs. IDS reached a cutoff in all 60 cases. These counts describe the fixed node and time limits on that run. A* with `tunnelMst` matched UCS on all 60 scenarios. It expanded 451 nodes on average for six stops, compared with 53,588 for UCS. The full study and ablations took 18 minutes 34 seconds on the Windows test machine.
 
+The report figure `routes_comparison.png` maps the official six-stop routes on the same terrain scale. A* with `tunnelMst` cost 463, Greedy cost 513, and BFS cost 525.
+
+The memory study in `ids_vs_astar.csv` and `figures/ids_vs_astar.png` stops each search when it crosses its stored-node or Python allocation limit. The A* node count includes queued records and retained states. The IDS count follows the current path, with Python tracing measuring allocations such as recursion and successor generation.
+On the near-stop case at 10 stored nodes and 16 KiB, A* stopped at 11 entries and IDS finished with an eight-state path of cost 48.
+At 128 stored nodes and 8 KiB, A* found a cost-40 route while IDS reached the byte limit, illustrating that Python allocation peaks depend on more than the number of stored states.
+On the two-stop depot case, A* finished under the highest caps at cost 172. IDS reached its depth or work limit even when it fit within both memory caps.
+
 ### 4.5 How niche is it?
 - **Known ingredients:**
   - The MST lower bound on a tour is the classic TSP heuristic, used for example in Russell & Norvig's TSP exercises.

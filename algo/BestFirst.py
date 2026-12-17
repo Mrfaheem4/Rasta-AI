@@ -2,13 +2,18 @@ import heapq
 import itertools
 from collections.abc import Callable
 
-from .SearchProblem import Heuristic, SearchProblem, SearchResult, buildResult
+from .SearchProblem import Heuristic, SearchMemory, SearchProblem, SearchResult, buildResult
 
 Priority = Callable[[float, float], float]
 
 
 def bestFirst(
-    problem: SearchProblem, heuristic: Heuristic, priority: Priority, reopen: bool = True
+    problem: SearchProblem,
+    heuristic: Heuristic,
+    priority: Priority,
+    reopen: bool = True,
+    *,
+    memory: SearchMemory | None = None,
 ) -> SearchResult:
     """Graph best-first search keyed by priority(g, h); goal test on expansion.
 
@@ -19,6 +24,8 @@ def bestFirst(
     gScore = {start: 0.0}
     tieBreak = itertools.count()
     heap = [(priority(0.0, heuristic(start)), next(tieBreak), 0.0, start)]
+    if memory is not None:
+        memory.observe(len(heap) + len(gScore))
     nodesExpanded = 0
     while heap:
         _, _, g, state = heapq.heappop(heap)
@@ -34,4 +41,6 @@ def bestFirst(
                 parents[nextState] = (state, action)
                 key = priority(newG, heuristic(nextState))
                 heapq.heappush(heap, (key, next(tieBreak), newG, nextState))
+                if memory is not None:
+                    memory.observe(len(heap) + len(gScore))
     return SearchResult(False, nodesExpanded=nodesExpanded, reached=gScore)
