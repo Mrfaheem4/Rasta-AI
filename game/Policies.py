@@ -8,7 +8,7 @@ from world.Heuristics import StopDistances, tunnelMst
 from world.World import World
 
 interceptHorizon = 30  # agent steps ahead that the interception forecast covers
-contestRadius = 2  # contest only when a parcel is carried and the rival is this close (theft threat)
+contestRadius = 1  # contest only when a parcel is carried and the rival is this close (tuned on seeds 0-39)
 standoffWindow = 6  # contest turns in a row without a drop in tunnelMst h count as a standoff
 escapeTurns = 4  # turns of rival-avoiding plan after a standoff
 
@@ -101,8 +101,8 @@ class DeliveryAgent:
         timedModel=True,
         contestRadius=contestRadius,
         cooldownSafe=3,
-        depotGuard=8,
-        interceptPenalty=0,
+        depotGuard=40,
+        interceptPenalty=30,
         slipAllowance=1.5,
     ):
         self.world = world
@@ -241,9 +241,11 @@ class DeliveryAgent:
         self.lastSlipped = self.lastTheft = False
         if self.plannedCost is None:
             self.rivalEvery = sim.rivalEvery
-            first = self.planFrom(s)
-            self.plannedCost = first.cost
-            self.route = list(first.actions)
+            # plannedCost is the plain optimal plan; the route itself may carry rival penalties
+            self.plannedCost = self.astar(
+                DeliveryProblem(self.world, s.agent, s.deliveredMask, carriedMask=s.carriedMask)
+            ).cost
+            self.route = list(self.planFrom(s).actions)
         immune = self.cooldownSafe is not None and s.theftCooldown > self.cooldownSafe
         threatened = not immune and s.carriedMask != 0 and chebyshev(s.agent, s.rival) <= self.contestRadius
         if threatened and self.escapeLeft == 0:
