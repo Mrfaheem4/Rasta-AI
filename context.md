@@ -9,7 +9,7 @@ CS-370 Open Ended Lab: an autonomous delivery agent on a grid city. It has to co
 - from-scratch search (BFS, UCS, DLS, IDS, Greedy, A*)
 - game search (Minimax, Alpha-Beta)
 - an LLM dispatcher using a local Qwen3.5-0.8B, edited with weight-space programming
-- a FastAPI backend and a React + three.js frontend on a real Islamabad map
+- a FastAPI backend and an Electron + React + TypeScript desktop app (the control tower UI)
 
 ## 2. Our instance `9dc56812` (regenerated from the CMS IDs)
 | Item | Value |
@@ -105,6 +105,19 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Ablation:** removing the MST term costs 200 times more node expansions, so most of the strength comes from the MST.
 - **Inadmissible variant:** weighted A* (w ≥ 1.5) returns 474 instead of 463, a 2.4% worse plan, with about 40% fewer expansions.
 
+The OEL scenario study compares the official instance and 30 seeded start-and-stop samples. The six-stop and three-stop runs use the same start and share the first three stops. BFS minimizes the number of actions on this graph. Since terrain and tunnel actions have different costs, its route cost can exceed the UCS optimum.
+
+The scenario runner caps BFS at 250,000 expanded nodes or six seconds, and DLS and IDS at 25,000 nodes or two seconds. Both depth-based methods also use depth 200. The stamped per-run CSVs retain each cutoff reason. Summary node counts, peak memory and elapsed times include unfinished searches. Cost means use only routes found, and the optimal percentage uses all attempts. See `scenarios_summary.csv`, `scenarios_summary_reduced.csv`, and `figures/scenarios_nodes.png`.
+
+In the full Windows run, BFS cost **525** on the official instance versus **463** from UCS. BFS found routes in 28 of 30 six-stop scenarios and all 30 three-stop scenarios. DLS found no six-stop routes and two three-stop routes before the cutoffs. IDS reached a cutoff in all 60 cases. These counts describe the fixed node and time limits on that run. A* with `tunnelMst` matched UCS on all 60 scenarios. It expanded 451 nodes on average for six stops, compared with 53,588 for UCS. The full study and ablations took 18 minutes 34 seconds on the Windows test machine.
+
+The report figure `routes_comparison.png` maps the official six-stop routes on the same terrain scale. A* with `tunnelMst` cost 463, Greedy cost 513, and BFS cost 525.
+
+The memory study in `ids_vs_astar.csv` and `figures/ids_vs_astar.png` stops each search when it crosses its stored-node or Python allocation limit. The A* node count includes queued records and retained states. The IDS count follows the current path, with Python tracing measuring allocations such as recursion and successor generation.
+On the near-stop case at 10 stored nodes and 16 KiB, A* stopped at 11 entries and IDS finished with an eight-state path of cost 48.
+At 128 stored nodes and 8 KiB, A* found a cost-40 route while IDS reached the byte limit, illustrating that Python allocation peaks depend on more than the number of stored states.
+On the two-stop depot case, A* finished under the highest caps at cost 172. IDS reached its depth or work limit even when it fit within both memory caps.
+
 ### 4.5 How niche is it?
 - **Known ingredients:**
   - The MST lower bound on a tour is the classic TSP heuristic, used for example in Russell & Norvig's TSP exercises.
@@ -116,46 +129,78 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 - **Verdict:** the building blocks are standard, but this combination is specific to our twisted state space. The usual assignment answer, Manhattan scaled by minimum cost, is provably inadmissible on our map.
 
 ## 5. Game (Part C)
-- **Reduced game:** a radius-4 window around the agent. MAX is the agent and MIN is the blocker. The game is deterministic by design: no slip and no theft cooldown.
+- **Reduced game:** a radius-4 window around the agent. MAX is the agent and MIN is the blocker. `RivalGame` has two rule sets:
+  - Pessimistic (4-tuple state): the rival moves on every ply and steals after any ply, with no cooldown. The blocker (depth 6) and the first node table use it.
+  - Simulator rules (6-tuple state, adds cooldown and clock): the rival moves every 2nd turn and passes otherwise, theft only after a rival ply with the cooldown at 0, then a 10-turn cooldown. The agent's contest search uses it.
+  - Neither model has slip.
 - **Evaluation:** a weighted sum of 5 features:
   - progress: -tunnelMst
   - parcels delivered
   - rival distance, capped at 6
-  - theft exposure: carried parcels x (rival adjacent)
+  - theft exposure: carried parcels x (rival adjacent and cooldown ≤ 1)
   - blockage: the rival is on the agent's best next cell
-- **Move ordering:** by 1-ply evaluation. Average over 10 positions:
+- **Weight tuning:** seeds 0–39, grid rivalDistance {0.5, 2} x theftExposure {-4, -15}. All four configurations gave 5/40 wins, so the defaults (0.5, -4) stay. The agent contests so rarely (2.5% of steps) that these weights hardly matter.
+- **Move ordering:** by 1-ply evaluation. Average nodes over 10 seeded positions:
 
-| Depth | Minimax nodes | Alpha-Beta nodes | Alpha-Beta + ordering nodes |
-|---|---|---|---|
-| 6 | 7,471 | 1,269 (79% saved) | 334 (93.5% saved) |
+| Depth | Pessimistic game: Minimax / Alpha-Beta / + ordering | Simulator-rules game: Minimax / Alpha-Beta / + ordering |
+|---|---|---|
+| 2 | 21.2 / 15.8 / 11.9 | 15.6 / 12.5 / 10.3 |
+| 3 | 90.8 / 57.2 / 31.8 | 61.6 / 40.5 / 27.6 |
+| 4 | 393 / 164 / 67 | 131 / 76 / 47 |
+| 5 | 1,696 / 472 / 153 | 429 / 211 / 115 |
+| 6 | 7,471 / 1,269 (79% saved) / 334 (93.5%) | 1,318 / 399 (59%) / 193 (78%) |
 
 - **Agent policy:**
-  - It follows the A* (tunnelMst) plan, replanning after every slip or theft.
-  - It switches to Alpha-Beta at depth 4 only when it carries parcels and the rival is within Chebyshev distance 2.
-  - Its plans route around the rival's cell.
-  - A standoff breaker makes it leave Alpha-Beta mode after 6 turns with no progress, and it sidesteps instead of waiting.
+  - It follows the A* (tunnelMst) plan and replans after every slip or theft. Plans route around the rival's cell.
+  - It contests with Alpha-Beta (depth 4, simulator-rules game) only when it carries parcels, the rival is within Chebyshev 1 and the theft cooldown is ≤ 3.
+  - **Cooldown use:** while the cooldown is above 3 no theft is possible, so it neither contests nor dodges.
+  - **Deliver before reloading:** while the rival is within Manhattan 40 of the depot, plans may not enter the depot while carrying parcels.
+  - **Interception detours:** while carrying, A* pays +30 for cells the walking half-speed rival reaches no later than the agent. The forecast covers 30 steps and allows 1.5 turns per planned step.
+  - An agent with nothing on board ignores rival adjacency.
+  - The standoff breaker and sidesteps are unchanged.
 - **Outcome:**
-  - win: everything delivered within 3x the optimal step count
-  - draw: within 6x
+  - win: everything delivered within 3x the optimal step count (300)
+  - draw: within 6x (600)
   - loss: otherwise
-- **Latest finished evaluation run** (the sidestep and no-camping fixes are still re-running):
+  - Also reported, as a secondary measure: a slip-calibrated win, everything delivered within 1.5x the mean passive-rival length on the training seeds (1.5 x 280 = 420 steps).
+- **Final evaluation (held-out seeds 100–129, Wilson 95% CIs):**
 
-| Rival | Wins | Draws | Losses | Mean cost |
-|---|---|---|---|---|
-| Blocker | 1/30 | 0/30 | 29/30 | 2,985 |
-| Passive | 23/30 | 6/30 | 1/30 | 1,340 |
+| Rival / agent | Win | Draw | Loss | Calibrated win | Mean steps | Mean thefts | Replans per step | Contest nodes per game |
+|---|---|---|---|---|---|---|---|---|
+| Blocker / new agent | 2/30 [0.02, 0.21] | 9/30 [0.17, 0.48] | 19/30 [0.46, 0.78] | 3/30 [0.04, 0.26] | 542 | 7.2 | 0.324 | 765 |
+| Blocker / previous settings | 0/30 [0, 0.11] | 4/30 [0.05, 0.30] | 26/30 [0.70, 0.95] | 1/30 | 583 | 22.4 | 0.286 | 17,259 |
+| Passive / new agent | 24/30 [0.63, 0.91] | 6/30 [0.10, 0.37] | 0/30 [0, 0.11] | 30/30 | 253 | 0.03 | 0.356 | 26 |
 
-- **What the deterministic assumption gets wrong:** observed slip was 0.355 against 0.350 expected. The planned cost was 463, but the real mean was much higher.
-- **Balance status (open issue):** the full-speed blocker results are saved in `outputs/game_eval_fullspeed.csv` for the failure analysis. A half-speed smoke test (3 games) still lost every game, with 7 to 41 thefts each. Theft triggers whenever the agent walks past a parked blocker, so theft balancing is still to do, and the full 30-game experiment has not been re-run with the current rules.
+  - "Previous settings" means: pessimistic contest model, contest radius 2, no cooldown use, no deliver-first rule, no detours. It already has the empty-agent fix, so it slightly overstates the old agent.
+  - On training seeds 0–39 the original agent went 2/4/34 with 21 thefts per game.
+  - Blocker games: 163 of 176 replans per game follow slips, 7 follow thefts and 6 follow blocks.
+- **Findings (honest):**
+  - The 3x win line is miscalibrated for this slip model. The no-rival plan takes about 2.5x the optimal steps (253 vs 100), not the 1/(1-0.4) = 1.67x assumed in `Episode.py`: a slip also costs the step back. So even the passive rival yields only 80% wins.
+  - The deterministic game model ignores slip. Alpha-Beta lines that look safe slip into the rival about 31% of the time. Contesting within radius 2 did worse on training seeds than following the plan with detours (radius 2: 4–5 wins and 18–22 losses per 40; radius 1: 5 wins, 16 losses).
+  - The blocker is very strong under these rules. A half-speed rival that never slips matches a slipping agent's net speed of about 0.5–0.6 cells per turn. Once it is adjacent it steals on every cooldown, and only tunnels shake it off.
+    - With a once-per-game theft (unlimited cooldown), the same agent reached 13/23/4 on training seeds.
+    - So theft repetition, not search quality, drives the losses.
+  - The blocker oscillates between the agent's nearest pending stop and a neighbouring cell. No-camping forbids only two stays in a row, so it does not stop this guard, despite its stated purpose.
+  - The remaining losses are mostly slow 5/6-delivered episodes that hit the 600-step limit.
+  - No simulator rule was changed in this round. The calibrated win is a reporting addition, not a rule change.
+- **Reproduction:** `python -m experiments.GameExperiments --workers 8 --output-dir outputs/rival-final` takes about 22 minutes on 8 cores. It writes game_nodes.csv, game_nodes_timed.csv, game_tuning.csv, game_eval*.csv, game_trials.csv and game_replanning.csv, all stamped. `--diagnose` still writes the per-turn theft log.
 
-## 6. LLM dispatcher (Part D)
+## 6. LLM dispatcher (Project Task 4.2)
 - **Tools:**
   - `planRoute`, with stop order, terrain avoidance and a cost budget
   - `simulate`
   - `tunnelShortcut` (custom, tied to the tunnel twist)
 - **Validation layer:** rejects unknown tools, invented arguments, stop numbers outside 1..6, blocked or off-grid cells, and bad types.
 - **Requests:** 20 of increasing difficulty, including traps (stop 7, an impossible budget, an infeasible avoid). The direct planner baseline succeeds on 20/20.
-- **Model:** Qwen3.5-0.8B (still downloading). Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on the MLP output columns along a faulty direction.
+- **Model:** Qwen3.5-2B on CPU (greedy, thinking disabled, system prompt KV cache). Install the optional packages with `python -m pip install -r requirements-llm.txt` (CPU torch first: `python -m pip install torch --index-url https://download.pytorch.org/whl/cpu`). Place the weights and tokenizer in `models/Qwen3.5-2B` or set `RASTA_MODEL_DIR`. `RASTA_THREADS` and `RASTA_DTYPE` tune CPU threads and dtype. Run `python -m llm.Model` to check local generation. Real-model scores and the 2B weight edit results are pending. Weight-space programming follows Takehi et al.: no gradients, and an edit of the form W' = W - α·u(uᵀW) on one MLP down projection along a faulty direction.
+
+### Project dispatch profile
+
+The project ReAct prompt exposes `plan_route`, `simulate`, `reschedule`, and `query_risk`, plus the tunnel-specific `tunnelShortcut` extra. Routing supports stop order, terrain avoidance, budget and slot-specific risk. Simulation returns seeded fleet metrics. Regional risk uses the same implementation as the REST endpoint.
+Project calls are always validated. A valid repair action returns its exact tool and arguments for operator confirmation and stops the model loop. The direct execution entry point validates again after confirmation and returns a proposal with deferred IDs. It reconstructs the generated round-robin day up to the requested slot, preserves delivered and onboard parcels, and returns a proposal without persisting changes.
+Run `python -m experiments.DispatchToolExperiments` for the stamped direct baseline with ten valid project requests and three invalid ones. This benchmark is independent of the model and leaves the 20 original OEL requests available.
+
+E3 harness (`llm/Backends.py`, `llm/Cases.py`, `llm/Prompt.py`, `llm/Pipeline.py`, `llm/Scoring.py`): `python -m experiments.LlmExperiments --backend fake|direct|qwen --requests all|oel|project|teacher [--retry] [--limit N] [--traps lenient|strict] [--tools real|stub]`. It runs 73 tagged cases (20 OEL, 13 project, 40 teacher prompts from `prompts.md` mapped to the built project schema) through schema prompt with worked examples, backend, parser, validator and tools, with an optional single retry after a rejected reply. Failure types: wrongTool, wrongArg, inventedArg, extraArg, parseError, noCall, unsafeCall (plus wrongResult for an OEL result check). Traps pass strictly only on a refusal with no attempted call; leniently when nothing ran. Outputs: `llm_summary.csv` (Wilson 95% intervals per suite, tool and category, failure counts, latency), `llm_failures.csv` (one row per bad attempt, with the raw reply and whether validation caught it) and `llm_cases.csv`; fake and direct runs add a `_fake` or `_direct` suffix. The direct backend passes 73/73. The fake backend shows each failure type, and its caught mistakes recover with `--retry`. `--weight-edit` (qwen only) derives u from the output embeddings, picks the most aligned down projection from the config's layers, sweeps α on ten alternating OEL cases and reports the other 63 cases as held out, then restores the weights. `--edited-model <dir>` compares a saved checkpoint. `python RunAll.py --llm-fake` runs the pipeline on the fake backend; plain `RunAll.py` runs Qwen only when it is ready. Real-model results remain pending.
 
 ## 7. Architecture
 | Folder | Contents |
@@ -168,7 +213,64 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
 | `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
-| `frontend/` | React + three.js (in progress) |
+| `frontend/` | Electron + React + TypeScript desktop app. `src/main/` spawns or reuses the uvicorn backend and forwards API calls over IPC; `src/preload/` exposes a two-method bridge; `src/renderer/src/api/` holds the typed client and response types for every endpoint; `panels/` hold the five screens (routes, schedule, risk, fleet day, dispatcher). |
+
+### R1 risk trip simulation
+
+Run `python -m experiments.RiskExperiments` to regenerate 2,000 seeded trips and the stamped `outputs/bn_runs.csv`. Use `--quick` for 300 trips. Each run samples a daily parcel and a slot, then follows an exact single-destination route with the current cell costs. A trip is delayed when its accumulated movement cost crosses its parcel's window length multiplied by the slot cost. The simulator ends the trip at that point because subsequent movement cannot reverse the outcome.
+
+- Rain probability is 0.25, representing occasional wet trips. Rain adds 0.10 to the one-parcel slip probability.
+- Public events have probability 0.30 in the centre and 0.08 outside it, reflecting the concentration of venues.
+- Sensor outage probability is 0.08, making outages infrequent while supplying observations for the CPT. An outage closes the next planned cell for three moves. The van waits if the temporary closure cuts off the destination.
+- Rush hour follows slots 2–3 and 7–8. Congestion is high when background load uniformly sampled from [0, 1) plus 0.25 for rain and 0.42 each for rush hour and a public event reaches 1. High congestion multiplies road entry costs by 1.6.
+- These probabilities and effects are simulation assumptions. They are recorded here so the learned CPTs can be reproduced and interpreted.
+
+### R2 Bayesian network
+
+Run `python -m experiments.BnExperiments` after generating the R1 dataset. The experiment writes stamped CPT and query CSVs and a network figure.
+Weather, rush hour, and public events raise the simulated congestion score, so all three point to Congestion.
+Congestion raises road entry costs and can put a trip over budget, so Congestion points to Delay.
+Weather also points directly to Delay because rain raises slip probability even at the same congestion level.
+Sensor outages point to Delay because local detours or waiting consume travel budget. They do not affect the congestion score.
+We estimate every conditional probability table by counting R1 trip outcomes and adding one pseudo-count per outcome in every parent configuration.
+Given high congestion, the model estimates a 30.30% chance of a public event. With confirmed rush hour, that estimate falls to 21.87%, since rush hour can account for some of the congestion.
+
+### R3 rejection sampling
+
+The Bayesian experiment draws from the learned CPTs in topological order and compares the five exact answers with 1,000, 10,000 and 100,000 prior draws per seed.
+Only draws matching every evidence value enter the estimate. An estimate with zero matches is undefined and is excluded from the error average. The table reports how many seeds yielded estimates.
+The error depends on the accepted sample count and typically shrinks as its inverse square root.
+Sensor outages are rare in the fitted network, so this query discards roughly 93% of its draws.
+The stamped CSV reports mean absolute error and its 95% Student t interval across ten independent seeds.
+
+### R4 risk-aware routes
+
+A full run of `python -m experiments.RiskExperiments` regenerates the fitted input data and compares five changed routes over the slot-2 delay map.
+The map queries the Bayesian network with rush hour from the slot and high congestion evidence for mud and ford. Outside the centre, public event evidence is false. In the centre it can be supplied explicitly or inferred.
+Each traversable cell's entry cost is multiplied by 1 + λ P(delay), with λ equal to 1.51 by default. Obstacles stay impassable and teleport actions keep their fixed cost.
+A* rebuilds its reverse distances and MST bound on the adjusted costs. The original distances would still give a lower bound because no edge becomes cheaper.
+GET /risk returns the grid with null obstacles. GET /risk/query averages traversable cells in the requested region. Both accept optional weather, public event, and sensor outage evidence.
+The route comparison reports mean cell delay probability as exposure along the route. It is an average of trip-model probabilities associated with route cells.
+Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
+
+### A5 fleet solver comparison
+
+Run `python -m experiments.CspExperiments` for ten seeded days at each size or add `--quick` for three seeds and separate output files.
+Both solvers receive the same generated parcel set, rival home, and slot budget for a trial. Seed zero reproduces the daily and stress instances.
+The stamped outputs report setup time separately from solver time, assignment counts, 95% confidence intervals, feasible cases, empty-domain runs, and search limits.
+An empty domain proves the generated case infeasible before any assignment search. Those runs measure the feasibility checks, so their runtime curves cannot establish which solver scales better on feasible schedules.
+MRV and forward checking are useful when tight windows or vehicle capabilities restrict a few parcels first. The guided solver placed all 25 parcels in 25 assignment attempts on the feasible ablation fixture. Chronological search reached its 5,000-assignment limit.
+Min-conflicts can repair a large complete assignment when valid moves remain available, but reaching its step limit does not prove infeasibility.
+The model still uses the team's original slot-budget rule.
+
+### E4 dispatch configuration comparison
+
+The comparison uses the same generated parcels and rival seed for all configurations within a normal or disrupted day.
+C0 dispatches by round robin. C1 and C2 use the same strict CSP assignment. C2 plans on the risk map for the active slot and records the original travel cost.
+The disrupted cases use the F6 repair policy at each configured event, including in C0.
+An infeasible or limited schedule has no outcome metrics. Differences are computed only for seeds where both configurations completed.
+The strict daily budget prevents a complete CSP assignment on the official parcel set, so those runs cannot establish a CSP or risk-routing benefit.
+Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for three. The per-day CSV records infeasible cases, and the aggregate table and figure mark unavailable metrics.
 
 ## 8. Conventions
 - PascalCase for classes and file names; camelCase for variables, methods and JSON fields.
@@ -183,8 +285,25 @@ We checked this **empirically on every reachable state and every edge**: 81,472 
 | 1 World model (A) | done |
 | 2 Search algorithms | done |
 | 3 Heuristics and route experiments (B) | done |
-| 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
+| 4 Rival, simulator, game, games (C) | done. Final held-out 30-game run: 2W/9D/19L vs the blocker (previous settings 0/4/26) and 24W/6D/0L vs the passive rival; see §5 for findings. |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
-| 6 LLM tools (D) | done; model download about 50% |
-| 7 Frontend (Islamabad F-6/F-7, Cipher-style, search animation) | waiting on OSM data and npm |
-| 8 Report assets | Part A and figures done; RunAll.py and ScenarioExperiments.py committed but not yet run end to end |
+| 6 LLM tools (D) | Validated tools, the backend interface (fake, direct, qwen) and the E3 harness over 73 tagged cases are available and tested (`python -m pytest`). The fake backend runs end to end with stamped outputs. Qwen 2B scores and the weight edit results are pending a run on the model machine. |
+| 7 Frontend | Desktop app: the React dashboard is now an Electron + TypeScript app (strict tsc, typed API module). It starts or reuses the backend, stops it on quit, and has a sidebar with Map & routes, Schedule, Risk, Fleet day and Dispatcher screens, all with the stamp. New since the web version: algorithm and heuristic choice with expanded-cell overlay, Bayesian evidence controls on Risk, parcel locations on the Schedule map. Linux AppImage packaging verified; Windows installer still to be built on Windows. Earlier web dashboard: R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback uses the same controls. The Dispatcher panel runs validated tools, draws route results, and opens confirmed repair proposals in the schedule grid. |
+| R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
+| R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
+| R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
+| R4 Risk-aware costs | Implemented heat map, region query, planner cost override and five route comparisons. |
+| A1 Fleet inputs | Seeded daily, stress and rush parcels plus shared schedule types. |
+| A2 Fleet CSP | Six constraints implemented with multi-slot tours: a load departs in its slot, every parcel arrives inside its window, and a van departs again only after its tour returns. The 130-unit slot is unchanged. Empty domains fell from 39 to 0 on the daily day and from 93 to 0 on the stress day. See docs/CspModel.md. |
+| A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Backtracking proves the on-time daily day infeasible in 8 assignments, then late deferral plans all 47 parcels with 9 late and none deferred. GET /schedule adds strictStatus, late and deferred. |
+| A4 Min-conflicts | Seeded local repair, warm starts, one-pass conflict counts, fixed assignments and late deferral implemented. On the stress day it stops at the step limit on all five seeds and plans 76 to 77 parcels, with 42 to 43 late and 51 to 52 deferred to the next day. It solves the feasible 128-parcel fixture on all seeds. |
+| A5 CSP experiments | Ten-seed comparisons at 20, 47, 80 and 128 parcels, the scaling plot and the feasible backtracking ablation are reproducible. On 47-parcel days, MRV with forward checking plans with 13.2 ± 4.8 late in 21.0 ± 13.3 s, and min-conflicts with 16.4 ± 4.5 late in 3.4 ± 1.0 s. |
+| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline, configuration comparison, and direct dispatcher checks are registered and passed in the integrated Windows quick run. All 11 non-model modules passed with `python RunAll.py --quick --no-llm`. Full-workload integration and model evaluation remain pending. |
+| F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The CSP day with late deferral runs in the simulator. F6 runs rush parcels, depot outages and vehicle breakdowns. Repair uses backtracking with late deferral and keeps away vans busy until they return. After the V4 breakdown, cold-chain parcels go only to V1. |
+| E4 Configuration comparison | Paired study over ten days, normal and disrupted. All 60 runs completed. On-time rate on normal days: C0 0.115 ± 0.023, C1 0.164 ± 0.019, C2 0.138 ± 0.019. On disrupted days: C0 0.082 ± 0.024, C1 0.157 ± 0.028, C2 0.145 ± 0.024. C1 beats C0 and C2 does not beat C1. |
+| E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
+| F3 OEL figures and memory limits | The official six-stop route comparison and two memory-limit cases produce stamped report figures. The Part A reflex example uses measured tunnel and walking costs. All 11 non-LLM modules passed the integrated Windows quick run with the new figures. |
+| 8 Report assets | Part A and figures are available. The integrated Windows quick run generated stamped tables and figures. Final report assembly and full-workload integration remain pending. |
+
+## Lab 15 demo
+The E6 script is in docs/DemoScript.md. It covers the live demo, technical walkthrough, parameter drill and backup. Timed team rehearsals and the backup recording are pending.

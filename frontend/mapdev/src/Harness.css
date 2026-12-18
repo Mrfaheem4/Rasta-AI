@@ -1,0 +1,10 @@
+html, body, #root { height: 100%; margin: 0; }
+body { background: #07090d; color: #e7edf3; font-family: Inter, system-ui, sans-serif; }
+.harness { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
+.harness header { padding: 10px 16px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.harness .muted { color: #8a99a8; }
+.harness .stage { padding: 0 12px; min-height: 0; display: grid; }
+.harness .stamp { padding: 7px 16px; font-size: 12px; color: #b7c6d3; border-top: 1px solid rgba(140, 190, 210, 0.15); }
+.harness nav { margin-left: auto; display: flex; gap: 4px; }
+.harness nav button { font: inherit; font-size: 12px; color: #8a99a8; background: transparent; border: 1px solid rgba(140, 190, 210, 0.2); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.harness nav button[aria-pressed="true"] { color: #06110f; background: #5ad1c4; }

@@ -28,17 +28,39 @@ class SearchResult:
     reached: dict = field(default_factory=dict, repr=False)  # best-first only: state -> best g found
 
 
+class SearchMemoryLimitError(Exception):
+    pass
+
+
+@dataclass
+class SearchMemory:
+    maxStored: int
+    maxBytes: int
+    peakStored: int = 0
+    peakBytes: int = 0
+
+    def observe(self, stored: int):
+        self.peakStored = max(self.peakStored, stored)
+        self.peakBytes = max(self.peakBytes, tracemalloc.get_traced_memory()[1])
+        if stored > self.maxStored:
+            raise SearchMemoryLimitError("stored-node limit")
+        if self.peakBytes > self.maxBytes:
+            raise SearchMemoryLimitError("traced-byte limit")
+
+
 def measured(search: Callable[..., SearchResult]) -> Callable[..., SearchResult]:
     """Wrap a search function so its result carries runtime and peak memory."""
 
     def wrapper(*args, **kwargs) -> SearchResult:
         tracemalloc.start()
         start = time.perf_counter()
-        result = search(*args, **kwargs)
-        result.runtime = time.perf_counter() - start
-        result.peakMemory = tracemalloc.get_traced_memory()[1]
-        tracemalloc.stop()
-        return result
+        try:
+            result = search(*args, **kwargs)
+            result.runtime = time.perf_counter() - start
+            result.peakMemory = tracemalloc.get_traced_memory()[1]
+            return result
+        finally:
+            tracemalloc.stop()
 
     wrapper.__name__ = search.__name__
     return wrapper

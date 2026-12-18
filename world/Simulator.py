@@ -31,6 +31,15 @@ def pickMove(options, action):
     raise ValueError(f"illegal action {action!r}")
 
 
+def slipMove(options, action, probability, rng):
+    chosen = pickMove(options, action)
+    slipped = action in directions and rng.random() < probability
+    if slipped:
+        others = [move for move in options if move[0] in directions and move[0] != action]
+        chosen = others[int(rng.integers(len(others)))] if others else pickMove(options, "stay")
+    return chosen, slipped
+
+
 class Simulator:
     """Stochastic world: agent slips on 4-way moves, rival steals carried parcels when adjacent."""
 
@@ -60,13 +69,8 @@ class Simulator:
         """Apply the agent's action, with slip. Returns True if the move slipped."""
         s = self.state
         legal = self.legalMoves(s.agent, s.rival)
-        chosen = pickMove(legal, action)
         carried = bin(s.carriedMask).count("1")
-        slipped = action in directions and self.rng.random() < self.world.instance.slipFor(carried)
-        if slipped:
-            others = [m for m in legal if m[0] in directions and m[0] != action]
-            chosen = others[int(self.rng.integers(len(others)))] if others else pickMove(legal, "stay")
-        _, s.agent, cost = chosen
+        (_, s.agent, cost), slipped = slipMove(legal, action, self.world.instance.slipFor(carried), self.rng)
         s.deliveredMask, s.carriedMask = self.world.enter(s.agent, s.deliveredMask, s.carriedMask)
         s.cost += cost
         s.step += 1

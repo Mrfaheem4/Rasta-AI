@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from core.Config import cmsIds
+from core.Project import Project
 from oel_instance import make_instance
 
 Cell = tuple[int, int]
@@ -21,6 +22,7 @@ class Instance:
     twists: tuple[str, ...]
     slipPerParcel: float = 0.03  # third twist: load-dependent slip
     slipCap: float = 0.40
+    project: Project | None = None
 
     @classmethod
     def load(cls, ids: list[str] = cmsIds, **overrides) -> "Instance":
@@ -37,7 +39,13 @@ class Instance:
             adversaryDepth=raw["adversary_search_depth"],
             twists=tuple(raw["twists"]),
         )
-        return replace(instance, **overrides)
+        projectOverrides = {
+            key: overrides.pop(key) for key in Project.__dataclass_fields__ if key in overrides
+        }
+        project = overrides.pop("project", None)
+        if project is None:
+            project = Project.load(ids)
+        return replace(instance, project=replace(project, **projectOverrides), **overrides)
 
     def slipFor(self, carried: int) -> float:
         return min(self.slipProbability + self.slipPerParcel * carried, self.slipCap)

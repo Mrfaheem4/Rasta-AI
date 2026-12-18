@@ -1,0 +1,128 @@
+import { useEffect, useState } from "react";
+import { api, errorMessage, isAbort } from "../api/Client";
+import type { Instance, RiskEvidence, RiskGrid, RiskRoute, RiskRoutes, Weather } from "../api/Types";
+import { RiskIcon } from "../Icons";
+import { CardHead, Loading, MetaLine, RetryNotice, number } from "../Ui";
+
+type RouteMode = "plain" | "riskAware";
+const modes: [RouteMode, string][] = [["plain", "Plain route"], ["riskAware", "Risk-aware route"]];
+type Tri = "" | "true" | "false";
+
+export interface RiskView {
+  grid?: (number | null)[][] | undefined;
+  route?: RiskRoute | undefined;
+  routeLabel?: string | undefined;
+}
+
+function tri(value: Tri): boolean | undefined {
+  return value === "" ? undefined : value === "true";
+}
+
+export function RiskPanel({ instance, onView }: { instance: Instance; onView: (view: RiskView) => void }) {
+  const [slot, setSlot] = useState(2);
+  const [stop, setStop] = useState("");
+  const [weather, setWeather] = useState<"" | Weather>("");
+  const [publicEvent, setPublicEvent] = useState<Tri>("");
+  const [sensorOutage, setSensorOutage] = useState<Tri>("");
+  const [mode, setMode] = useState<RouteMode>("riskAware");
+  const [overlay, setOverlay] = useState(true);
+  const [data, setData] = useState<RiskGrid | null>(null);
+  const [comparison, setComparison] = useState<RiskRoutes | null>(null);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const evidence: RiskEvidence = { weather: weather || undefined, publicEvent: tri(publicEvent), sensorOutage: tri(sensorOutage) };
+    setData(null);
+    setComparison(null);
+    setError("");
+    Promise.all([
+      api.risk(slot, evidence, controller.signal),
+      api.riskRoutes(slot, stop ? Number(stop) : undefined, evidence, controller.signal),
+    ]).then(([grid, routes]) => {
+      setData(grid);
+      setComparison(routes);
+    }).catch((problem: unknown) => {
+      if (!isAbort(problem)) setError(errorMessage(problem));
+    });
+    return () => controller.abort();
+  }, [publicEvent, retry, sensorOutage, slot, stop, weather]);
+
+  const route = comparison?.[mode];
+  const routeLabel = modes.find(([value]) => value === mode)?.[1];
+  const grid = overlay ? data?.risk : undefined;
+  useEffect(() => { onView({ grid, route, routeLabel }); }, [grid, onView, route, routeLabel]);
+
+  const horizon = data?.horizonSlots ?? instance.horizonSlots;
+  const cells = data?.risk.flat().filter((value): value is number => value !== null) ?? [];
+  const meanRisk = cells.length ? cells.reduce((sum, value) => sum + value, 0) / cells.length : null;
+
+  return <>
+    <CardHead icon={<RiskIcon size={22} />} title="Delay risk">
+      <MetaLine live items={["Slot " + slot + " of " + (horizon - 1), meanRisk === null ? "Loading" : "Mean " + Math.round(meanRisk * 100) + "% delay", "Bayesian network"]} />
+    </CardHead>
+
+    <div className="section">
+      <label className="field">
+        <span>Time slot <strong>{slot}</strong></span>
+        <input className="range" type="range" min={0} max={horizon - 1} value={slot} onChange={(event) => setSlot(Number(event.target.value))} />
+      </label>
+      <label className="field"><span>Delivery stops</span>
+        <select className="select" value={stop} onChange={(event) => setStop(event.target.value)}>
+          <option value="">All stops</option>
+          {instance.stops.map((cell, index) => <option key={cell.join(",")} value={index + 1}>Stop {index + 1} ({cell.join(", ")})</option>)}
+        </select>
+      </label>
+    </div>
+
+    <div className="section">
+      <div className="sectionTitle"><h3>Evidence</h3><span>Unset values are inferred</span></div>
+      <div className="fieldRow three">
+        <label className="field"><span>Weather</span>
+          <select className="select" value={weather} onChange={(event) => setWeather(event.target.value as "" | Weather)}>
+            <option value="">Unknown</option><option value="clear">Clear</option><option value="rain">Rain</option>
+          </select>
+        </label>
+        <label className="field"><span>Public event</span>
+          <select className="select" value={publicEvent} onChange={(event) => setPublicEvent(event.target.value as Tri)}>
+            <option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option>
+          </select>
+        </label>
+        <label className="field"><span>Sensor outage</span>
+          <select className="select" value={sensorOutage} onChange={(event) => setSensorOutage(event.target.value as Tri)}>
+            <option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option>
+          </select>
+        </label>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={overlay} onChange={(event) => setOverlay(event.target.checked)} />
+        Show delay heat map
+      </label>
+    </div>
+
+    <hr className="divider" />
+    <div className="section">
+      <div className="segmented" role="group" aria-label="Route view">
+        {modes.map(([value, label]) => (
+          <button key={value} type="button" className="pill" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>
+        ))}
+      </div>
+      {error && <RetryNotice message={error} onRetry={() => setRetry(retry + 1)} />}
+      {!error && !comparison && <Loading label="Loading risk and routes" />}
+      {comparison && <>
+        <table className="dataTable">
+          <thead><tr><th scope="col">Route</th><th scope="col">Base cost</th><th scope="col">Risk-adjusted</th></tr></thead>
+          <tbody>{modes.map(([value, label]) => (
+            <tr key={value} data-selected={mode === value}>
+              <th scope="row">{label}</th>
+              <td>{number.format(comparison[value].baseCost)}</td>
+              <td>{number.format(comparison[value].riskAdjustedCost)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+        <p className="hint">Each cell costs base × (1 + λ · P(delay)), with risk weight λ = {number.format(comparison.lambda)}.</p>
+      </>}
+    </div>
+  </>;
+}

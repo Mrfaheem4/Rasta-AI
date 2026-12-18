@@ -80,6 +80,9 @@ def make_project_extension(cms_ids):
             "risk_lambda": round(float(rng.uniform(0.5, 2.0)), 2), "disruptions": events}
 
 if __name__ == "__main__":
+    from core.Config import stampLine
+
+    print(stampLine)
     args = [a for a in sys.argv[1:] if a != "--project"]
     inst, grid = make_instance(args)
     np.save(f"grid_{inst['instance_id']}.npy", grid)

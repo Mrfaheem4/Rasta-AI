@@ -1,9 +1,15 @@
+from dataclasses import replace
+from functools import partial
+from time import perf_counter
+
 import numpy as np
 
 from algo import aStar, bfs, costField, greedy, ids, ucs
+from algo.SearchProblem import SearchMemory, SearchMemoryLimitError
 from core.Config import stampLine
 from core.Instance import Instance
-from experiments.Stamp import printTable, writeCsv
+from experiments.Stamp import printTable, saveFigure, writeCsv
+from experiments.WorldExperiments import routeComparisonFigure
 from world import DeliveryProblem, World
 from world.Heuristics import StopDistances, exactNearest, manhattanFarthest, manhattanNearest, tunnelMst
 
@@ -47,9 +53,9 @@ def consistency(problem, heuristics):
     return states
 
 
-def admissibility(problem, world, instance, heuristics, states):
+def admissibility(problem, world, instance, heuristics, states, sampleCount=30):
     rng = np.random.default_rng(int(instance.instanceId, 16))
-    picks = sorted(rng.choice(len(states), 30, replace=False))
+    picks = sorted(rng.choice(len(states), sampleCount, replace=False))
     samples = [states[i] for i in picks]
     trueCosts = [
         ucs(DeliveryProblem(world, start=cell, deliveredMask=mask, carriedMask=carried)).cost
@@ -60,7 +66,7 @@ def admissibility(problem, world, instance, heuristics, states):
     for name, h in heuristics.items():
         over = [h(s) - t for s, t in zip(samples, trueCosts, strict=True)]
         rows.append((name, len(samples), sum(d > eps for d in over), max(over)))
-    printTable("c) admissibility on 30 sampled states", header, rows)
+    printTable(f"c) admissibility on {sampleCount} sampled states", header, rows)
     writeCsv("admissibility.csv", header, rows)
 
 
@@ -107,37 +113,68 @@ def inadmissible(problem, distances, optimal):
     writeCsv("inadmissible.csv", header, rows)
 
 
-def budgetRow(k, budget, name, r):
-    withinBudget = r.found and r.nodesExpanded <= budget
-    return (k, budget, name, r.found, withinBudget, r.cost, r.nodesExpanded, r.peakMemory, r.runtime)
+def memoryRow(case, name, run, maxStored, maxBytes):
+    memory = SearchMemory(maxStored, maxBytes)
+    started = perf_counter()
+    try:
+        result = run(memory=memory)
+    except SearchMemoryLimitError as cutoff:
+        status, cost, elapsed = str(cutoff), None, perf_counter() - started
+    else:
+        memory.peakBytes = max(memory.peakBytes, result.peakMemory)
+        if memory.peakBytes > maxBytes:
+            status = "traced-byte limit"
+        else:
+            status = "found" if result.found else "depth or work limit"
+        cost = result.cost if status == "found" else None
+        elapsed = result.runtime
+    return (case, name, maxStored, maxBytes, memory.peakStored, memory.peakBytes, status, cost, elapsed)
 
 
-def budgetComparison(world, instance, distances):
-    header = ["stops", "budget", "algorithm", "found", "withinBudget"] + [
-        "cost",
-        "nodesExpanded",
+def budgetComparison(world, instance, distances, quick=False):
+    header = [
+        "case",
+        "algorithm",
+        "storedCap",
+        "byteCap",
+        "peakStored",
         "peakMemory",
+        "status",
+        "cost",
         "runtime",
     ]
     rows = []
     order = sorted(range(len(instance.stops)), key=lambda i: distances.cellCost(instance.start, i))
-    for k in (1, 2):
-        subset = tuple(instance.stops[i] for i in order[:k])
-        sub = DeliveryProblem(world, stops=subset)
-        astar = aStar(sub, tunnelMst(distances, stops=subset))
-        depth = len(bfs(sub).actions) + 5
-        for budget in (1_000, 10_000, 100_000):
-            rows.append(budgetRow(k, budget, "IDS", ids(sub, maxDepth=depth, maxNodes=budget)))
-            rows.append(budgetRow(k, budget, "A*+tunnelMst", astar))
-    printTable(
-        "e) IDS vs A* under node budgets (A* has no budget; withinBudget = nodes <= budget)", header, rows
-    )
+    nearest = instance.stops[order[0]]
+    depotRoute = bfs(DeliveryProblem(world, stops=(nearest,)))
+    start = depotRoute.path[-min(8, len(depotRoute.path))][0]
+    cases = [("near stop", start, (nearest,))]
+    if not quick:
+        cases.append(("from depot", instance.start, tuple(instance.stops[i] for i in order[:2])))
+    for case, start, subset in cases:
+        problem = DeliveryProblem(world, start=start, stops=subset)
+        heuristic = tunnelMst(distances, stops=subset)
+        depth = len(bfs(problem).actions) + 5
+        for maxStored, maxBytes in ((10, 16_384), (32, 16_384), (128, 8192), (128, 65_536), (4096, 262_144)):
+            rows.append(memoryRow(case, "A*", partial(aStar, problem, heuristic), maxStored, maxBytes))
+            rows.append(
+                memoryRow(
+                    case,
+                    "IDS",
+                    partial(ids, problem, maxDepth=depth, maxNodes=25_000),
+                    maxStored,
+                    maxBytes,
+                )
+            )
+    printTable("IDS vs A* under stored-node and traced-byte limits", header, rows)
     writeCsv("ids_vs_astar.csv", header, rows)
 
 
-def main():
+def main(quick=False, instance=None):
     print(stampLine)
-    instance = Instance.load()
+    instance = instance if instance is not None else Instance.load()
+    if quick:
+        instance = replace(instance, stops=instance.stops[:2])
     world = World(instance)
     problem = DeliveryProblem(world)
     distances = StopDistances(world)
@@ -148,11 +185,12 @@ def main():
         "exactNearest": exactNearest(distances),
     }
     results = comparison(problem, heuristics)
+    print("saved", saveFigure(routeComparisonFigure(instance, world, results), "routes_comparison.png"))
     states = consistency(problem, heuristics)
-    admissibility(problem, world, instance, heuristics, states)
+    admissibility(problem, world, instance, heuristics, states, 3 if quick else 30)
     exactAdmissibility(instance, distances, heuristics)
     inadmissible(problem, distances, results["UCS"].cost)
-    budgetComparison(world, instance, distances)
+    budgetComparison(world, instance, distances, quick=quick)
 
 
 if __name__ == "__main__":

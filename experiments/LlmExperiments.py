@@ -1,0 +1,155 @@
+"""E3 dispatcher evaluation: run the tagged request sets through a backend and log every failure.
+
+Examples:
+  python -m experiments.LlmExperiments --backend fake --retry
+  python -m experiments.LlmExperiments --backend direct --requests oel
+  python -m experiments.LlmExperiments --backend qwen --requests all --retry
+  python -m experiments.LlmExperiments --backend qwen --weight-edit
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+from core.Config import stampLine
+from experiments.Stamp import printTable, writeCsv
+from llm.Backends import backendNames, makeBackend
+from llm.Cases import buildCases, suiteNames
+from llm.Model import ModelUnavailableError, QwenModel, ensureReady, readinessProblems
+from llm.Pipeline import runCases, toolModes
+from llm.Scoring import caseRows, failureRows, summaryRows, trapModes
+from llm.WeightEdit import alphaSweep, deriveEdit, projectedWeights, tuningSplit
+
+quickLimit = 3
+
+
+def outputSuffix(backend, quick):
+    return ("" if backend == "qwen" else f"_{backend}") + ("_quick" if quick else "")
+
+
+def labelled(records, label):
+    for record in records:
+        record["backend"] = label
+    return records
+
+
+def variants(backend, cases, editedModel, weightEdit, options, suffix):
+    """Yield (label, backend object) pairs. The weight edit is tuned on the tuning split only."""
+    base = makeBackend(backend, cases)
+    if backend != "qwen":
+        yield backend, base
+        return
+    print(f"Model {base.source.name} on {base.device} using {base.model.dtype}", flush=True)
+    yield "qwen", base
+    if weightEdit:
+        index, weight, direction = deriveEdit(base)
+        tuning, _ = tuningSplit(cases)
+
+        def evaluate(alpha):
+            print(f"Tuning alpha {alpha:g} on {len(tuning)} cases", flush=True)
+            with projectedWeights(weight, direction, alpha, owner=base):
+                records = runCases(tuning, base, log=lambda _: None, **options)
+            return sum(record["score"]["passed"] for record in records), len(tuning)
+
+        rows, alpha = alphaSweep(evaluate)
+        header = ["alpha", "passed", "cases"]
+        printTable("Weight edit alpha sweep (tuning split)", header, rows)
+        writeCsv(f"llm_edit_sweep{suffix}.csv", header, rows)
+        selected = [(index, direction.numel(), alpha)]
+        header = ["layer", "hiddenSize", "alpha"]
+        printTable("Weight edit selected", header, selected)
+        writeCsv(f"llm_edit_selected{suffix}.csv", header, selected)
+        with projectedWeights(weight, direction, alpha, owner=base):
+            yield "qwen-edited", base
+    elif editedModel is not None:
+        del base
+        yield "qwen-edited", QwenModel(source=editedModel)
+
+
+def evaluate(
+    backend="fake",
+    selection="all",
+    *,
+    quick=False,
+    retry=False,
+    limit=None,
+    trapMode="lenient",
+    toolMode="real",
+    editedModel=None,
+    weightEdit=False,
+):
+    if backend == "qwen":
+        ensureReady()
+    cases = buildCases(selection, limit if limit is not None else (quickLimit if quick else None))
+    suffix = outputSuffix(backend, quick)
+    options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode}
+    print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
+    records = []
+    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
+        records += labelled(
+            runCases(cases, model, log=lambda line: print(line, flush=True), **options), label
+        )
+
+    splits = None
+    if weightEdit:
+        tuning, _ = tuningSplit(cases)
+        splits = {case.id: "tuning" for case in tuning}
+    header, rows = summaryRows(records, trapMode, splits)
+    printTable("Dispatcher evaluation", header, [row for row in rows if row[2] in ("all", "split")])
+    writeCsv(f"llm_summary{suffix}.csv", header, rows)
+    writeCsv(f"llm_failures{suffix}.csv", *failureRows(records))
+    writeCsv(f"llm_cases{suffix}.csv", *caseRows(records))
+    return records
+
+
+def main(quick=False, noLlm=False, backend="auto", **options):
+    """RunAll entry point. backend 'auto' runs Qwen when it is ready and skips otherwise."""
+    print(stampLine, flush=True)
+    if noLlm:
+        print("Skipping dispatcher evaluation: --no-llm.")
+        return None
+    if backend == "auto":
+        problems = readinessProblems()
+        if problems:
+            print("Skipping dispatcher evaluation: " + "; ".join(problems))
+            return None
+        backend = "qwen"
+    return evaluate(backend, quick=quick, **options)
+
+
+def parseArgs(argv=None):
+    parser = argparse.ArgumentParser(description="Evaluate the dispatcher on the tagged request sets.")
+    parser.add_argument("--backend", choices=backendNames, default="fake")
+    parser.add_argument("--requests", choices=("all", *suiteNames), default="all")
+    parser.add_argument("--retry", action="store_true", help="allow one retry after a rejected reply")
+    parser.add_argument("--limit", type=int, help="keep the first N cases of each request set")
+    parser.add_argument("--traps", choices=trapModes, default="lenient", help="trap scoring for passRate")
+    parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
+    parser.add_argument("--quick", action="store_true", help=f"first {quickLimit} cases of each set")
+    edit = parser.add_mutually_exclusive_group()
+    edit.add_argument("--edited-model", type=Path, help="local directory with an edited checkpoint")
+    edit.add_argument("--weight-edit", action="store_true", help="tune and apply the edit in memory")
+    args = parser.parse_args(argv)
+    if (args.weight_edit or args.edited_model) and args.backend != "qwen":
+        parser.error("--weight-edit and --edited-model need --backend qwen")
+    return args
+
+
+if __name__ == "__main__":
+    arguments = parseArgs()
+    print(stampLine, flush=True)
+    try:
+        evaluate(
+            arguments.backend,
+            arguments.requests,
+            quick=arguments.quick,
+            retry=arguments.retry,
+            limit=arguments.limit,
+            trapMode=arguments.traps,
+            toolMode=arguments.tools,
+            editedModel=arguments.edited_model,
+            weightEdit=arguments.weight_edit,
+        )
+    except ModelUnavailableError as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)

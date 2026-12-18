@@ -7,3 +7,7 @@ data/
 grid_*.npy
 .ruff_cache/
 node_modules/
+/frontend/dist/
+/frontend/out/
+/frontend/release/
+*.tsbuildinfo

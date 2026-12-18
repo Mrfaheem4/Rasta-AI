@@ -1,0 +1,8 @@
+# Optional: only needed for the real local Qwen3.5-2B dispatcher (python -m experiments.LlmExperiments --backend qwen).
+# The fake and direct backends, the tests and RunAll --no-llm / --llm-fake run without these packages.
+# CPU-only machines: install the much smaller CPU wheel of torch first, then this file:
+#   python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   python -m pip install -r requirements-llm.txt
+-r requirements.txt
+torch>=2.6
+transformers>=5.2,<6

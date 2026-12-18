@@ -7,7 +7,7 @@ winMultiplier = 3
 drawMultiplier = 6
 
 
-def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int) -> dict:
+def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int, *, trace=None) -> dict:
     """Alternate agent and rival steps until delivery or maxSteps agent steps. Callers pass
     maxSteps = drawMultiplier * plannedSteps. win: delivered within winMultiplier * plannedSteps;
     draw: delivered by maxSteps; loss: otherwise."""
@@ -16,18 +16,37 @@ def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int) -> dict:
     directionalSteps = 0
     agentStays = rivalStays = 0
     while not sim.done() and sim.state.step < maxSteps:
+        if trace is not None:
+            agentBefore, rivalBefore, carriedBefore = sim.state.agent, sim.state.rival, sim.state.carriedMask
         action = agent(sim)
         agentStays += action == "stay"
         if action in directions:
             directionalSteps += 1
             expectedSlips += world.instance.slipFor(popcount(sim.state.carriedMask))
         slipped = sim.agentStep(action)
-        if sim.done():
-            break
-        rivalAction = rival(sim)
-        stolen = sim.rivalStep(rivalAction)
-        rivalStays += sim.rivalMoved and rivalAction == "stay"
-        agent.observe(slipped, stolen)
+        stolen = False
+        if not sim.done():
+            rivalAction = rival(sim) if (sim.rivalTurns + 1) % sim.rivalEvery == 0 else "stay"
+            stolen = sim.rivalStep(rivalAction)
+            rivalStays += sim.rivalMoved and rivalAction == "stay"
+            agent.observe(slipped, stolen)
+        if trace is not None:
+            state = sim.state
+            trace.append(
+                (
+                    state.step,
+                    agentBefore,
+                    rivalBefore,
+                    carriedBefore,
+                    "contest" if agent.inContest else "plan",
+                    action,
+                    slipped,
+                    stolen,
+                    state.agent,
+                    state.rival,
+                    state.carriedMask,
+                )
+            )
     s = sim.state
     if not sim.done():
         outcome = "loss"
@@ -43,9 +62,11 @@ def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int) -> dict:
         "thefts": s.thefts,
         "replans": agent.replans,
         "slipReplans": agent.slipReplans,
+        "theftReplans": agent.theftReplans,
         "blockReplans": agent.blockReplans,
         "sidesteps": agent.sidesteps,
         "contestTurns": agent.contestTurns,
+        "nodes": agent.nodes,
         "agentStays": agentStays,
         "rivalStays": rivalStays,
         "plannedCost": agent.plannedCost,

@@ -67,13 +67,11 @@ def drawRoute(ax, path, actions):
     return used
 
 
-def gridFigure(instance, world):
+def drawGrid(ax, instance, world, result):
     cmap = ListedColormap(terrainColours)
     cmap.set_bad("black")
-    fig, ax = plt.subplots(figsize=(9, 9))
     ax.imshow(np.ma.masked_less(instance.grid, 0), cmap=cmap, vmin=0, vmax=3, interpolation="nearest")
-    result = aStar(DeliveryProblem(world), tunnelMst(StopDistances(world)))
-    used = drawRoute(ax, result.path, result.actions)
+    used = drawRoute(ax, result.path, result.actions) if result.found else set()
     for a, b in world.tunnels.items():
         if a < b and frozenset((a, b)) not in used:
             ax.plot([a[1], b[1]], [a[0], b[0]], ":", color="purple", linewidth=1.0, zorder=2)
@@ -83,6 +81,11 @@ def gridFigure(instance, world):
         ax.scatter(c, r, s=160, color="white", edgecolor="black", zorder=7)
         ax.text(c, r, str(i + 1), ha="center", va="center", fontsize=9, zorder=8)
     ax.scatter(instance.start[1], instance.start[0], marker="*", s=260, color="red", zorder=8)
+    ax.set_xlabel("column")
+    ax.set_ylabel("row")
+
+
+def gridLegend():
     handles = [
         Patch(color=colour, label=name) for name, colour in zip(terrainNames, terrainColours, strict=True)
     ]
@@ -92,18 +95,38 @@ def gridFigure(instance, world):
         Line2D([], [], marker="o", color="purple", linestyle="", label="tunnel endpoint"),
         Line2D([], [], color="purple", linestyle="--", label="teleport hop on route (T)"),
         Line2D([], [], color="purple", linestyle=":", label="unused tunnel pair"),
-        Line2D([], [], color="black", label=f"A*(tunnelMst) route, cost {result.cost:g}"),
+        Line2D([], [], color="black", label="walked route"),
     ]
-    ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8)
-    ax.set_title(f"Instance {instance.instanceId}: terrain, stops 1..6, tunnels", fontsize=11)
-    ax.set_xlabel("column")
-    ax.set_ylabel("row")
+    return handles
+
+
+def gridFigure(instance, world):
+    result = aStar(DeliveryProblem(world), tunnelMst(StopDistances(world)))
+    fig, ax = plt.subplots(figsize=(9, 9))
+    drawGrid(ax, instance, world, result)
+    ax.legend(handles=gridLegend(), loc="upper left", bbox_to_anchor=(1.01, 1.0), fontsize=8)
+    ax.set_title(
+        f"Instance {instance.instanceId}: terrain, {len(instance.stops)} stops, tunnels", fontsize=11
+    )
     return fig, result.cost
 
 
-def main():
+def routeComparisonFigure(instance, world, results):
+    fig, axes = plt.subplots(1, 3, figsize=(15, 6.5))
+    fig.subplots_adjust(left=0.055, right=0.985, bottom=0.23, top=0.85, wspace=0.26)
+    for ax, name in zip(axes, ("A*+tunnelMst", "Greedy+tunnelMst", "BFS"), strict=True):
+        result = results[name]
+        drawGrid(ax, instance, world, result)
+        outcome = f"cost {result.cost:g} · {result.nodesExpanded:,} nodes" if result.found else "no route"
+        ax.set_title(f"{name}\n{outcome}")
+    fig.suptitle(f"Route comparison on instance {instance.instanceId}")
+    fig.legend(handles=gridLegend(), loc="lower center", bbox_to_anchor=(0.5, 0.045), ncol=4, fontsize=8)
+    return fig
+
+
+def main(instance=None):
     print(stampLine)
-    instance = Instance.load()
+    instance = instance if instance is not None else Instance.load()
     world = World(instance)
     benchmarkPart(instance)
     fig, cost = gridFigure(instance, world)

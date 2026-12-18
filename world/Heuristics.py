@@ -36,11 +36,14 @@ class StopDistances:
     toNode[i][cell] = cell to node i; matrix[i, j] = node i to node j; symmetric = min(matrix, matrix.T).
     """
 
-    def __init__(self, world: World):
+    def __init__(self, world: World, *, loadField=None):
         self.stops = world.instance.stops
         self.depotIndex = len(self.stops)
         nodes = [*self.stops, world.instance.start]
-        self.toNode = [costField(ReverseGrid(world, node)) for node in nodes]
+        if loadField is None:
+            self.toNode = [costField(ReverseGrid(world, node)) for node in nodes]
+        else:
+            self.toNode = [loadField(node) for node in nodes]
         n = len(nodes)
         self.matrix = np.array([[self.toNode[j].get(nodes[i], np.inf) for j in range(n)] for i in range(n)])
         self.symmetric = np.minimum(self.matrix, self.matrix.T)
