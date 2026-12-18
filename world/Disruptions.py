@@ -1,4 +1,8 @@
-from fleet.Scheduler import reschedule
+import math
+from time import perf_counter
+
+from algo.TourCost import minimumPathCost
+from fleet.Scheduler import repair
 from world.Parcels import generateParcels
 
 
@@ -33,6 +37,16 @@ class Disruptions:
             day.record([{"type": "disruption", "kind": kind, "target": target}])
             self.reassign(day, slot)
 
+    @staticmethod
+    def returnSlots(day, van):
+        """Slots a van still needs to deliver its cargo and drive back to the depot."""
+        start = day.instance.start
+        if not van.cargo and van.cell == start:
+            return 0
+        cells = [day.parcels[parcel].cell for parcel in van.cargo]
+        cost = minimumPathCost(van.cell, cells, start, day.basePlanner.cost)
+        return max(1, math.ceil(cost / day.perSlot))
+
     def reassign(self, day, slot):
         future = {
             item.parcelId: (item.vehicle, item.slot)
@@ -48,9 +62,10 @@ class Disruptions:
             (van.id, at)
             for van in day.vans
             for at in range(slot, day.project.horizonSlots)
-            if van.id in day.disabledVans or (at == slot and (van.cargo or van.cell != day.instance.start))
+            if van.id in day.disabledVans or at < slot + self.returnSlots(day, van)
         }
-        updated, deferred, tried, seconds = reschedule(
+        started = perf_counter()
+        result = repair(
             day.instance,
             parcels,
             day.rivalHome,
@@ -60,6 +75,8 @@ class Disruptions:
             unavailable=unavailable,
             closedSlots=day.closedSlots,
         )
+        updated, deferred, tried = result.schedule, result.deferred, result.assignmentsTried
+        seconds = perf_counter() - started
         for at in list(day.loads):
             if at >= slot:
                 day.loads[at].clear()
@@ -74,6 +91,7 @@ class Disruptions:
                 {
                     "type": "reschedule",
                     "reassigned": changed,
+                    "late": list(result.late),
                     "deferred": list(deferred),
                     "assignmentsTried": tried,
                     "seconds": seconds,

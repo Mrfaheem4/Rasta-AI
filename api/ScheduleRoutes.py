@@ -26,6 +26,9 @@ def scheduleRouter(getInstance):
             if result.schedule is None
             else [asdict(item) for item in result.schedule.assignments],
             "emptyDomains": result.emptyDomains,
+            "strictStatus": result.strictStatus,
+            "late": result.late,
+            "deferred": result.deferred,
             "assignmentsTried": result.assignmentsTried,
             "runtime": result.runtime,
             "stamp": stampLine,

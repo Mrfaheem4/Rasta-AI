@@ -36,8 +36,10 @@ def fleetRouter(getInstance, searchLock):
                     "stamp": stampLine,
                 }
             assignment, budget = result.schedule, result.slotBudget
+            plan = {"strictStatus": result.strictStatus, "late": result.late, "deferred": result.deferred}
         else:
             assignment, budget = roundRobin(instance, parcels), slotCost(instance, parcels)
+            plan = {}
 
         with searchLock:
             callbacks = (Disruptions(instance),) if disrupted else ()
@@ -49,6 +51,7 @@ def fleetRouter(getInstance, searchLock):
             "slotCost": budget,
             "disrupted": disrupted,
             "stamp": stampLine,
+            **plan,
             **result,
         }
 

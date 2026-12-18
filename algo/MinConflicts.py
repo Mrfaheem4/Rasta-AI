@@ -16,8 +16,11 @@ class MinConflictsResult:
     limitHit: bool
 
 
-def minConflicts(problem: CspProblem, maxSteps, rng, fixed=None):
-    """Use seeded greedy initialization and local repair on a complete assignment."""
+def minConflicts(problem: CspProblem, maxSteps, rng, fixed=None, initial=None):
+    """Use seeded greedy initialization and local repair on a complete assignment.
+
+    initial may give starting values; other movable variables start at a minimum-conflict value.
+    """
     if maxSteps < 0:
         raise ValueError("step limit must be non-negative")
 
@@ -43,10 +46,20 @@ def minConflicts(problem: CspProblem, maxSteps, rng, fixed=None):
         return options[int(rng.integers(len(options)))]
 
     movable = tuple(variable for variable in domains if variable not in assignment)
+    initial = initial or {}
     for variable in movable:
-        assignment[variable] = choose(variable)
+        if initial.get(variable) in domains[variable]:
+            assignment[variable] = initial[variable]
+    for variable in movable:
+        if variable not in assignment:
+            assignment[variable] = choose(variable)
+
+    # A problem may count every variable's conflicts in one pass instead of one call per variable.
+    countAll = getattr(problem, "conflictCounts", None)
 
     def conflicts():
+        if countAll is not None:
+            return {variable: count for variable, count in countAll(assignment).items() if count}
         return {
             variable: count
             for variable, value in assignment.items()
