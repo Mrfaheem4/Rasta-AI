@@ -24,7 +24,8 @@ class Evaluation:
     progress: negated tunnelMst cost to finish (remaining work);
     delivered: parcels already delivered (what MAX is paid for);
     rivalDistance: Manhattan gap to the rival, capped (MAX wants room to move);
-    theftExposure: carried parcels while the rival is adjacent (stealable);
+    theftExposure: carried parcels while the rival is adjacent and the theft cooldown (a 6-tuple
+        state's fifth field; 0 in the pessimistic game) runs out by the next rival ply;
     blockage: 1 if the rival stands on the agent's best next cell toward its nearest pending stop.
     """
 
@@ -48,13 +49,14 @@ class Evaluation:
         return int(best is not None and best[1] == rival)
 
     def features(self, state) -> dict:
-        agent, rival, delivered, carried = state
+        agent, rival, delivered, carried = state[:4]
+        cooldown = state[4] if len(state) > 4 else 0
         gap = manhattan(agent, rival)
         return {
             "progress": -self.progressHeuristic((agent, delivered, carried)),
             "delivered": popcount(delivered),
             "rivalDistance": min(gap, rivalCap),
-            "theftExposure": popcount(carried) * int(gap <= 1),
+            "theftExposure": popcount(carried) * int(gap <= 1 and cooldown <= 1),
             "blockage": self.blockage(agent, rival, delivered),
         }
 

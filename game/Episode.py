@@ -66,6 +66,7 @@ def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int, *, trace=Non
         "blockReplans": agent.blockReplans,
         "sidesteps": agent.sidesteps,
         "contestTurns": agent.contestTurns,
+        "nodes": agent.nodes,
         "agentStays": agentStays,
         "rivalStays": rivalStays,
         "plannedCost": agent.plannedCost,
