@@ -70,10 +70,47 @@ Run python -m experiments.MinConflictsExperiments for the stamped five-seed resu
 
 ## Results
 
-Seed 0, rival home from seed 0. The full ten-seed tables are in outputs/csp_comparison.csv, outputs/min_conflicts.csv and outputs/config_comparison.csv.
+All tables come from the stamped full runs: `python -m experiments.CspExperiments` (outputs/csp_comparison.csv, csp_trials.csv, figures/csp_scaling.png), `python -m experiments.MinConflictsExperiments` (min_conflicts.csv) and `python -m experiments.ConfigExperiments` (config_comparison.csv, config_pairs.csv, config_days.csv). Means are over ten seeded days with Student t 95% half-widths. Seed 0 is the official daily or stress day; seeds 1 to 9 are generated days of the same size. "Before" is the unchanged code at `origin/fix/theft-balance`.
 
-| Instance | Method | Empty domains before / after | On-time CSP | Planned | Late | Deferred | Total assignments | Seconds |
+### Before and after
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Daily empty domains (47 parcels) | 39 | 0 |
+| Stress empty domains (128 parcels) | 93 (with its own 140-unit slot) | 0 |
+| Daily assignments tried, MRV + FC | 0 (stopped at empty domains) | 213 to prove on-time infeasible, 5,698 for the full plan |
+| Daily parcels planned | 0 | 47 on seed 0; 45.4 on average over ten days |
+| C1 and C2 days run | 0 of 20 | 20 of 20 |
+
+### Scheduler comparison
+
+| Parcels | Method | On-time CSP | Tried, on-time CSP | Seconds, on-time CSP | Tried, whole plan | Seconds, whole plan | Late | Next day |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Daily, 47 | MRV + FC | 39 / 0 | infeasible, 8 tries | 47 | 9 | 0 | 9,935 | 16.6 |
-| Daily, 47 | Min-conflicts | 39 / 0 | unresolved | 47 | 17 | 0 | 4,135 changes | 6.6 |
-| Stress, 128 | Min-conflicts | 100 / 0 | unresolved | 76 | 42 | 52 | 6,085 changes | 41.3 |
+| 47 | MRV + FC | 10 proved infeasible | 213 ± 203 | 0.55 ± 0.53 | 5,698 ± 3,543 | 21.0 ± 13.3 | 13.2 ± 4.8 | 1.6 ± 1.7 |
+| 47 | Min-conflicts | 10 unresolved | 1,120 ± 53 | 1.26 ± 0.28 | 2,838 ± 492 | 3.4 ± 1.0 | 16.4 ± 4.5 | 0.9 ± 1.2 |
+| 128 | MRV + FC | 10 proved infeasible | 5 ± 6 | 0.07 ± 0.06 | 2,032 ± 204 | 2.0 ± 0.3 | 51.4 ± 4.9 | 43.6 ± 4.9 |
+| 128 | Min-conflicts | 10 unresolved | 1,125 ± 25 | 4.51 ± 0.64 | 6,270 ± 419 | 35.4 ± 4.9 | 51.5 ± 4.9 | 43.5 ± 4.8 |
+
+For min-conflicts, tried counts value changes. On the seed-0 daily day, backtracking plans all 47 parcels with 9 late and min-conflicts with 17 late. Twenty-parcel days are small enough to be on time: both methods solve 6 of 10 strictly, and backtracking proves the other 4 infeasible.
+
+Backtracking works better on the daily day. Forward checking proves the on-time CSP infeasible in a few hundred assignments, and its systematic search restores more deadlines, so fewer parcels end up late. Min-conflicts cannot prove infeasibility. It stops at its step limit with conflicts left, but each step is cheap and the result does not depend on the variable order. On the 128-parcel day both methods end with the same plan size, because the fleet's capacity is the limit there, not the search. On the feasible 128-parcel comparison fixture, min-conflicts finds a conflict-free plan in 0.04 seconds on all five seeds. On the 25-parcel ablation fixture, MRV with forward checking succeeds in 25 assignments and chronological backtracking hits its 5,000-assignment limit.
+
+### Min-conflicts on the stress day
+
+| Case | Seeds | On-time CSP | Value changes, on-time CSP | Planned | Late | Next day | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Generated stress day | 5 | step limit, all seeds | 1,033 to 1,158 | 76 to 77 | 42 to 43 | 51 to 52 | 13 to 15 |
+| Feasible comparison fixture | 5 | feasible, all seeds | 0 | 128 | 0 | 0 | 0.05 |
+
+### C0, C1 and C2 over ten days
+
+| Scenario | Config | On-time rate | Route cost | Thefts | Rival blocks | Late incl. deferred |
+| --- | --- | --- | --- | --- | --- | --- |
+| Normal | C0 | 0.115 ± 0.023 | 4,719 ± 11 | 3.0 ± 1.5 | 4.6 ± 2.8 | 8.7 ± 1.0 |
+| Normal | C1 | 0.164 ± 0.019 | 5,836 ± 32 | 2.9 ± 1.6 | 4.2 ± 2.8 | 17.7 ± 1.5 |
+| Normal | C2 | 0.138 ± 0.019 | 5,854 ± 19 | 3.7 ± 1.3 | 5.2 ± 2.4 | 17.5 ± 1.1 |
+| Disrupted | C0 | 0.082 ± 0.024 | 5,294 ± 52 | 2.6 ± 1.0 | 3.7 ± 1.7 | 29.1 ± 1.8 |
+| Disrupted | C1 | 0.157 ± 0.028 | 5,140 ± 82 | 3.4 ± 2.0 | 8.6 ± 3.8 | 28.8 ± 2.4 |
+| Disrupted | C2 | 0.145 ± 0.024 | 5,199 ± 124 | 3.2 ± 1.3 | 9.6 ± 3.8 | 28.6 ± 2.3 |
+
+Paired differences show that C1 beats C0 on the on-time rate by 0.049 ± 0.024 on normal days and 0.075 ± 0.038 on disrupted days. C2 does not beat C1: the differences are −0.026 ± 0.026 and −0.012 ± 0.027. On normal days C1 drives 1,117 ± 36 more cost units than C0, because round-robin packs early slots and ignores windows. Late incl. deferred counts parcels delivered after their window plus deferred parcels. It does not count parcels still undelivered at the end of the day, which is why C0 looks low on normal days. In every configuration, slip and the rival slow execution to roughly half the planned speed, so about half the parcels are still on the vans when the day ends. Disruption repair now runs backtracking with late deferral for C0 as well, which moved the disrupted C0 on-time rate from 0.075 ± 0.018 before to 0.082 ± 0.024.
