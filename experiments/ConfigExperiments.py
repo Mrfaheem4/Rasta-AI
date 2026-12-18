@@ -8,13 +8,14 @@ from core.Instance import Instance
 from experiments.Plots import configurationComparison
 from experiments.Stamp import printTable, saveFigure, writeCsv
 from experiments.Stats import meanCi
-from fleet.FleetCsp import slotCost
+from fleet.FleetCsp import daySlotCost
 from fleet.RoundRobin import roundRobin
 from fleet.Scheduler import schedule
 from risk.RiskMap import riskCostMap
 from world.Disruptions import Disruptions
 from world.FleetSimulator import FleetDay
 from world.Parcels import dailyParcels
+from world.Planner import Planner
 from world.Simulator import rivalStartFor
 from world.World import World
 
@@ -26,8 +27,9 @@ metricNames = ("onTimeRate", "totalCost", "thefts", "rivalBlocks", "lateIncludin
 def runDays(instance, seedCount):
     parcels = dailyParcels(instance)
     world = World(instance)
+    planner = Planner(world)
     baseline = roundRobin(instance, parcels)
-    budget = slotCost(instance, parcels)
+    budget = daySlotCost(instance)
     maps = {}
     rows = []
 
@@ -38,29 +40,34 @@ def runDays(instance, seedCount):
 
     for seed in range(seedCount):
         home = rivalStartFor(world, np.random.default_rng(seed))
-        strict = schedule(instance, parcels, limit=50_000, rivalHome=home)
+        # The theft rule depends on the rival home, so each seeded day is solved again.
+        planned = schedule(instance, parcels, limit=50_000, rivalHome=home, planner=planner)
         for configuration in configurations:
-            assignment = baseline if configuration == "C0" else strict.schedule
+            assignment = baseline if configuration == "C0" else planned.schedule
             costMap = adjusted if configuration == "C2" else None
+            plan = (
+                ("roundRobin", 0, 0, 0)
+                if configuration == "C0"
+                else (
+                    planned.strictStatus,
+                    len(planned.emptyDomains),
+                    len(planned.late),
+                    len(planned.deferred),
+                )
+            )
             for scenario in scenarios:
-                if assignment is None:
-                    status = "limit" if strict.limitHit else "infeasible"
-                    values = (None,) * len(metricNames)
-                else:
-                    callbacks = (Disruptions(instance),) if scenario == "disrupted" else ()
-                    day = FleetDay(instance, parcels, assignment, budget, seed, costMap, rivalHome=home)
-                    metrics = day.run(callbacks)["metrics"]
-                    status = "completed"
-                    values = tuple(metrics[name] for name in metricNames)
-                empty = len(strict.emptyDomains) if configuration != "C0" else 0
-                rows.append((scenario, seed, configuration, status, empty, *values))
+                callbacks = (Disruptions(instance),) if scenario == "disrupted" else ()
+                day = FleetDay(instance, parcels, assignment, budget, seed, costMap, rivalHome=home)
+                metrics = day.run(callbacks)["metrics"]
+                values = tuple(metrics[name] for name in metricNames)
+                rows.append((scenario, seed, configuration, "completed", *plan, *values))
         print(f"Completed configuration checks for seed {seed}", flush=True)
     return rows
 
 
 def summarized(rows):
     groups = defaultdict(list)
-    for scenario, seed, config, status, _, *values in rows:
+    for scenario, seed, config, status, _, _, _, _, *values in rows:
         if status == "completed":
             groups[scenario, config].append((seed, values))
     results = []
@@ -94,7 +101,17 @@ def main(quick=False, instance=None):
     summary, pairs = summarized(rows)
     writeCsv(
         f"config_days{suffix}.csv",
-        ["scenario", "seed", "configuration", "status", "emptyDomains", *metricNames],
+        [
+            "scenario",
+            "seed",
+            "configuration",
+            "status",
+            "plan",
+            "emptyDomains",
+            "plannedLate",
+            "plannedDeferred",
+            *metricNames,
+        ],
         rows,
     )
     fields = ["scenario", "configuration", "metric", "days", "mean", "ci95"]
