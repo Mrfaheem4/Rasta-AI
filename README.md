@@ -38,21 +38,26 @@ Run the API (FastAPI) for the frontend:
 .venv\Scripts\python.exe -m uvicorn api.Server:app --port 8000
 ```
 
-## Dashboard
+## Desktop app
 
-With the API running on port 8000, start the React dashboard in a second terminal.
+The control tower UI is an Electron + React + TypeScript desktop app in `frontend/`. It starts the Python backend for you, so you only need the `.venv` from the setup above (or `python` on your PATH).
 
-```powershell
+```
 cd frontend
 npm install
 npm run dev
 ```
 
-Open the URL printed by Vite. Select **Plan A* route** to draw the route and show its cost and expanded nodes. The grid uses the generated instance and its group stamp. Run `npm run build` from `frontend/` to check the production build.
+- On launch the app looks for a backend on port 8000. If one answers `/health`, it reuses it. Otherwise it runs `python -m uvicorn api.Server:app` from the repository root, using `.venv` when it exists, waits for `/health`, then opens the window. Quitting the app stops the backend it started.
+- Overrides: `RASTA_API_PORT` (default 8000), `RASTA_PYTHON` (interpreter path), `RASTA_REPO` (repository folder, needed by a packaged build that is not inside the repository).
+- `npm run dev` runs Electron with hot reload. `npm run typecheck` runs strict `tsc --noEmit` on the main, preload and renderer code. `npm run build` type-checks and builds into `frontend/out/`.
+- `npm run package:linux` writes an AppImage to `frontend/release/`. Run `npm run package:win` on Windows for the NSIS installer (`npm run package` builds both, but the Windows target needs Windows or Wine). The package does not bundle Python: set `RASTA_REPO` or keep the AppImage inside the repository.
+- Screens: Map & routes (search algorithm, heuristic, expanded cells), Schedule (CSP status, assignment grid, confirmed repair proposals), Risk (slot, stop, Bayesian evidence, heat map, plain vs risk-aware route), Fleet day (fleet-day and single-vehicle rival replays, normal or disrupted) and Dispatcher (direct tools or the local model, route drawing, confirmed reschedules). Every screen shows the group stamp.
+- The renderer has no Node access: `contextIsolation` and the sandbox are on, and all API calls go through a two-method preload bridge to the main process.
 
 ### Risk panel
 
-Generate the trip dataset from the repository root with `python -m experiments.RiskExperiments`. In the dashboard, open **Risk**, adjust the slot, and compare the plain and risk-aware route for all stops or one stop. The table scores both routes under both cost models. Set `RASTA_API_URL` before starting Vite if the API runs on a different local port.
+Generate the trip dataset from the repository root with `python -m experiments.RiskExperiments`. In the desktop app, open **Risk**, adjust the slot, and compare the plain and risk-aware route for all stops or one stop. The table scores both routes under both cost models.
 
 ### Fleet day
 
@@ -71,5 +76,6 @@ Generate risk data before running `python -m experiments.ConfigExperiments`. The
 | `game/` | Rival agent, reduced game, evaluation function |
 | `llm/` | LLM dispatcher, tools, validation, weight edits |
 | `api/` | FastAPI backend |
+| `frontend/` | Electron + React + TypeScript desktop app |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for code conventions.

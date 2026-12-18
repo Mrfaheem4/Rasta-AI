@@ -9,7 +9,7 @@ CS-370 Open Ended Lab: an autonomous delivery agent on a grid city. It has to co
 - from-scratch search (BFS, UCS, DLS, IDS, Greedy, A*)
 - game search (Minimax, Alpha-Beta)
 - an LLM dispatcher using a local Qwen3.5-0.8B, edited with weight-space programming
-- a FastAPI backend and a React + three.js frontend on a real Islamabad map
+- a FastAPI backend and an Electron + React + TypeScript desktop app (the control tower UI)
 
 ## 2. Our instance `9dc56812` (regenerated from the CMS IDs)
 | Item | Value |
@@ -182,7 +182,7 @@ Run `python -m experiments.LlmExperiments` for E3 once the base weights are inst
 | `api/` | FastAPI: /instance, /plan (with expansion trace), /params, /mode, /sim/start, /sim/step, /sim/run (live episode frames; the route is sent only when it changes) |
 | `experiments/` | Route, Game, World experiments and Plots; every output is stamped |
 | `docs/` | PartA.md |
-| `frontend/` | React dashboard shell with stamped canvas grid, A* route, and operations panels |
+| `frontend/` | Electron + React + TypeScript desktop app. `src/main/` spawns or reuses the uvicorn backend and forwards API calls over IPC; `src/preload/` exposes a two-method bridge; `src/renderer/src/api/` holds the typed client and response types for every endpoint; `panels/` hold the five screens (routes, schedule, risk, fleet day, dispatcher). |
 
 ### R1 risk trip simulation
 
@@ -257,7 +257,7 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | Validated direct tools and the Qwen 2B evaluation harness are available. The base weight file and model scores are pending. |
-| 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback uses the same controls. The Dispatcher panel runs validated tools, draws route results, and opens confirmed repair proposals in the schedule grid. |
+| 7 Frontend | Desktop app: the React dashboard is now an Electron + TypeScript app (strict tsc, typed API module). It starts or reuses the backend, stops it on quit, and has a sidebar with Map & routes, Schedule, Risk, Fleet day and Dispatcher screens, all with the stamp. New since the web version: algorithm and heuristic choice with expanded-cell overlay, Bayesian evidence controls on Risk, parcel locations on the Schedule map. Linux AppImage packaging verified; Windows installer still to be built on Windows. Earlier web dashboard: R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback uses the same controls. The Dispatcher panel runs validated tools, draws route results, and opens confirmed repair proposals in the schedule grid. |
 | R1 Risk trip simulation | Implemented with project settings, daily parcels, exact single-destination routing and slot costing. |
 | R2 Bayesian network | Fitted all six CPTs, reproduced exact queries and explaining away, and generated a stamped figure. |
 | R3 Rejection sampling | Implemented and compared with five exact queries across 10 seeds. |
