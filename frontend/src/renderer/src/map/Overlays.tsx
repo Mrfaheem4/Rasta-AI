@@ -29,28 +29,63 @@ export function GridLines({ city }: { city: CityData }) {
   return <lineSegments geometry={geometry} material={material} renderOrder={2} />;
 }
 
-/** Delay probability per cell: sky → sand → rose, quiet at low risk. */
+/** Darkens the board under an overlay so its colours read over the terrain. Draws before the overlay. */
+export function BoardDimmer({ city, opacity = 0.42 }: { city: CityData; opacity?: number }) {
+  const [x0, z0] = cellToWorld(city, [0, 0]);
+  const [x1, z1] = cellToWorld(city, [city.rows - 1, city.cols - 1]);
+  return (
+    <mesh position={[(x0 + x1) / 2, 0.092, (z0 + z1) / 2]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+      <planeGeometry args={[city.cols, city.rows]} />
+      <meshBasicMaterial color="#0c0c0e" transparent opacity={opacity} depthWrite={false} />
+    </mesh>
+  );
+}
+
+/**
+ * The span the risk colours stretch over: the slot's lowest to highest delay probability, at least
+ * 10 points wide so near-uniform slots stay calm instead of amplifying noise.
+ */
+export function riskRange(risk: (number | null)[][]): [number, number] {
+  let low = 1;
+  let high = 0;
+  for (const cells of risk) for (const value of cells) {
+    if (value === null) continue;
+    low = Math.min(low, value);
+    high = Math.max(high, value);
+  }
+  if (low > high) return [0, 1];
+  const span = Math.max(0.1, high - low);
+  const start = Math.min(Math.max(0, low), 1 - span);
+  return [start, start + span];
+}
+
+/** Delay probability per cell: sky → sand → rose over the slot's range, opacity from the absolute value. */
 export function RiskLayer({ city, risk }: { city: CityData; risk: (number | null)[][] }) {
+  const [low, high] = useMemo(() => riskRange(risk), [risk]);
   const geometry = useMemo(() => new PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2), []);
   const material = useMemo(() => new ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    uniforms: { uLow: { value: 0 }, uHigh: { value: 1 } },
     vertexShader: `
       attribute float aRisk;
       varying float vRisk;
       varying vec2 vUv;
       void main() { vRisk = aRisk; vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
+      uniform float uLow;
+      uniform float uHigh;
       varying float vRisk;
       varying vec2 vUv;
       void main() {
+        float t = clamp((vRisk - uLow) / max(0.001, uHigh - uLow), 0.0, 1.0);
         vec3 a = vec3(0.43, 0.69, 0.84);
         vec3 b = vec3(0.89, 0.73, 0.44);
         vec3 c = vec3(0.91, 0.36, 0.45);
-        vec3 col = vRisk < 0.5 ? mix(a, b, vRisk * 2.0) : mix(b, c, (vRisk - 0.5) * 2.0);
+        vec3 col = t < 0.5 ? mix(a, b, t * 2.0) : mix(b, c, (t - 0.5) * 2.0);
         vec2 d = abs(vUv - 0.5);
         float rim = smoothstep(0.42, 0.5, max(d.x, d.y));
-        gl_FragColor = vec4(col, (0.22 + 0.55 * vRisk) * (0.75 + rim * 0.25));
+        gl_FragColor = vec4(col, min(0.9, 0.52 + 0.25 * t + 0.15 * vRisk) * (0.8 + rim * 0.2));
         #include <colorspace_fragment>
       }`,
   }), []);
@@ -66,7 +101,16 @@ export function RiskLayer({ city, risk }: { city: CityData; risk: (number | null
     return { items, values };
   }, [city, risk]);
   const mesh = useInstanced(geometry, material, items, { aRisk: { size: 1, values } }, { receiveShadow: false });
-  return <primitive object={mesh} renderOrder={3} />;
+  useEffect(() => {
+    material.uniforms.uLow!.value = low;
+    material.uniforms.uHigh!.value = high;
+  }, [material, low, high]);
+  return (
+    <>
+      <BoardDimmer city={city} opacity={0.3} />
+      <primitive object={mesh} renderOrder={3} />
+    </>
+  );
 }
 
 /** Invisible plane over one board that turns pointer positions into cells. */

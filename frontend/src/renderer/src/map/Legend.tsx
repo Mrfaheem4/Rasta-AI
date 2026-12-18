@@ -16,7 +16,7 @@ const terrainIcons = [
   { key: "ford", label: "Ford" },
 ] as const;
 
-export function Legend({ city, extra, risk, search }: { city: CityData; extra: LegendEntry[]; risk: boolean; search: string | null }) {
+export function Legend({ city, extra, risk }: { city: CityData; extra: LegendEntry[]; risk: [number, number] | undefined }) {
   const [open, setOpen] = useState(true);
   return (
     <div className={"mapLegend glass" + (open ? "" : " closed")}>
@@ -56,13 +56,7 @@ export function Legend({ city, extra, risk, search }: { city: CityData; extra: L
         {risk && <div className="legendScale">
           <span>Delay risk</span>
           <div className="scaleBar risk" aria-hidden />
-          <div className="scaleTicks mono"><span>0%</span><span>100%</span></div>
-        </div>}
-        {search && <div className="legendScale">
-          <span>{search}</span>
-          <div className="scaleBar search" aria-hidden />
-          <div className="scaleTicks mono"><span>low</span><span>high</span></div>
-          <div className="legendRow"><span className="markerIcon frontier" aria-hidden /><span>Frontier (generated, not expanded)</span></div>
+          <div className="scaleTicks mono"><span>{Math.round(risk[0] * 100)}%</span><span>{Math.round(risk[1] * 100)}%</span></div>
         </div>}
         <p className="legendHint">Entry cost is paid when a vehicle enters the cell.</p>
       </div>}

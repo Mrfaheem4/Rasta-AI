@@ -18,7 +18,7 @@ function rulerTexture(count: number, vertical: boolean): CanvasTexture {
     for (let i = 0; i < count; i++) {
       const x = (i + 0.5) * scale;
       const major = i % 5 === 0;
-      context.fillStyle = major ? "rgba(160, 235, 225, 0.95)" : "rgba(140, 170, 190, 0.55)";
+      context.fillStyle = major ? "rgba(134, 229, 185, 0.95)" : "rgba(161, 161, 170, 0.6)";
       context.font = (major ? "600 30px" : "500 22px") + " 'Inter Variable', Inter, system-ui, sans-serif";
       context.fillText(String(i), x, 24);
       context.fillRect(i * scale, vertical ? 0 : 0, 2, major ? 14 : 8);
@@ -51,7 +51,7 @@ export function Board({ city }: { city: CityData }) {
         vec2 g = abs(fract(vW.xz / 4.0 - 0.5) - 0.5) / fwidth(vW.xz / 4.0);
         float line = 1.0 - min(min(g.x, g.y), 1.0);
         float fade = smoothstep(90.0, 20.0, length(vW.xz));
-        gl_FragColor = vec4(vec3(0.25, 0.45, 0.55), line * 0.16 * fade);
+        gl_FragColor = vec4(vec3(0.5, 0.52, 0.56), line * 0.12 * fade);
       }`,
   }), []);
   const top = tileBottom;

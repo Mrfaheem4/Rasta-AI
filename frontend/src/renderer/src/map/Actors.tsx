@@ -1,6 +1,6 @@
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
-import { Group, MathUtils, Mesh, MeshStandardMaterial } from "three";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { Color, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from "three";
 import { MapLabel } from "./LabelLayer";
 import { cellToWorld, palette, tileTop, terrainOf } from "./Layout";
 import { mapClock } from "./Shaders";
@@ -156,19 +156,63 @@ export function Actors({ city, actors, labels, reducedMotion }: { city: CityData
   );
 }
 
+/** 2×2 spots on a cell; a fifth parcel stacks on the first and so on. */
+const parcelSpots: [number, number][] = [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]];
+const parcelSize = 0.3;
+
+/** Class-coloured crates with a glowing ring beneath each, instanced so 50 parcels cost two draw calls. */
 export function Parcels({ city, parcels }: { city: CityData; parcels: ParcelMarker[] }) {
+  const crates = useRef<InstancedMesh>(null);
+  const rings = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const crateMesh = crates.current;
+    const ringMesh = rings.current;
+    if (!crateMesh || !ringMesh) return;
+    const keyOf = (cell: Cell) => cell[0] + ":" + cell[1];
+    const total = new Map<string, number>();
+    for (const parcel of parcels) total.set(keyOf(parcel.cell), (total.get(keyOf(parcel.cell)) ?? 0) + 1);
+    const perCell = new Map<string, number>();
+    const matrix = new Matrix4();
+    const turn = new Quaternion();
+    const flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+    const tint = new Color();
+    parcels.forEach((parcel, index) => {
+      const key = keyOf(parcel.cell);
+      const slot = perCell.get(key) ?? 0;
+      perCell.set(key, slot + 1);
+      const alone = total.get(key) === 1;
+      const [x, y, z] = surface(city, parcel.cell);
+      const [dx, dz] = alone ? [0, 0] : parcelSpots[slot % parcelSpots.length] ?? [0, 0];
+      const level = Math.floor(slot / parcelSpots.length);
+      const scale = alone ? 1.35 : 0.8;
+      const ring = alone ? 1.35 : 0.6;
+      turn.setFromAxisAngle(new Vector3(0, 1, 0), ((index * 37) % 11) / 11 - 0.5);
+      matrix.compose(new Vector3(x + dx, y + scale * (parcelSize / 2 + level * parcelSize) + 0.02, z + dz), turn, new Vector3(scale, scale, scale));
+      crateMesh.setMatrixAt(index, matrix);
+      matrix.compose(new Vector3(x + dx, y + 0.015, z + dz), flat, new Vector3(ring, ring, ring));
+      ringMesh.setMatrixAt(index, matrix);
+      tint.set(parcel.color);
+      crateMesh.setColorAt(index, tint);
+      ringMesh.setColorAt(index, tint);
+    });
+    crateMesh.count = ringMesh.count = parcels.length;
+    for (const mesh of [crateMesh, ringMesh]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [city, parcels]);
+  const capacity = Math.max(1, parcels.length);
   return (
     <group>
-      {parcels.map((parcel, index) => {
-        const [x, y, z] = surface(city, parcel.cell);
-        const jitter = ((index * 37) % 7) / 7 - 0.5;
-        return (
-          <mesh key={index} position={[x + jitter * 0.3, y + 0.08, z - jitter * 0.25]} rotation={[0, jitter * 2, 0]}>
-            <boxGeometry args={[0.16, 0.14, 0.16]} />
-            <meshStandardMaterial color={parcel.color} emissive={parcel.color} emissiveIntensity={0.35} roughness={0.6} />
-          </mesh>
-        );
-      })}
+      <instancedMesh key={"c" + capacity} ref={crates} args={[undefined, undefined, capacity]} castShadow>
+        <boxGeometry args={[parcelSize, parcelSize, parcelSize]} />
+        <meshStandardMaterial roughness={0.5} emissive="#ffffff" emissiveIntensity={0.22} />
+      </instancedMesh>
+      <instancedMesh key={"r" + capacity} ref={rings} args={[undefined, undefined, capacity]} renderOrder={4}>
+        <ringGeometry args={[0.24, 0.32, 24]} />
+        <meshBasicMaterial transparent opacity={0.85} toneMapped={false} depthWrite={false} />
+      </instancedMesh>
     </group>
   );
 }

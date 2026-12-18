@@ -1,16 +1,17 @@
 .cityMap {
-  --map-ink: #e7edf3;
-  --map-muted: #8a99a8;
-  --map-panel: rgba(13, 18, 25, 0.82);
-  --map-line: rgba(140, 190, 210, 0.18);
-  --map-accent: #5ad1c4;
+  /* matches the control tower theme in Dashboard.css */
+  --map-ink: #ececef;
+  --map-muted: #a1a1aa;
+  --map-panel: rgba(24, 24, 27, 0.88);
+  --map-line: rgba(255, 255, 255, 0.12);
+  --map-accent: #86e5b9;
   position: relative;
   width: 100%;
   height: 100%;
   min-height: 360px;
   overflow: hidden;
-  border-radius: 14px;
-  background: radial-gradient(120% 90% at 50% 40%, #121a24 0%, #07090d 100%);
+  border-radius: 20px;
+  background: radial-gradient(120% 90% at 50% 40%, #232327 0%, #161618 100%);
   color: var(--map-ink);
   font-family: "Inter Variable", Inter, system-ui, sans-serif;
   font-size: 12.5px;
@@ -79,7 +80,7 @@
 .cityMap button:hover { color: var(--map-ink); background: rgba(255, 255, 255, 0.06); }
 .cityMap button:active { transform: scale(0.97); }
 .cityMap button:focus-visible { outline: 2px solid var(--map-accent); outline-offset: 1px; }
-.cityMap button[aria-pressed="true"] { color: #06110f; background: var(--map-accent); }
+.cityMap button[aria-pressed="true"] { color: #10261c; background: var(--map-accent); }
 .cityMap button:disabled { opacity: 0.45; cursor: default; }
 
 .cityMap .hudToggle {
@@ -139,50 +140,50 @@
 .cityMap .mapLabel.board { background: rgba(10, 14, 20, 0.85); color: var(--map-ink); border: 1px solid var(--map-line); font-size: 13px; letter-spacing: 0.02em; padding: 5px 11px; }
 
 /* ---------- terrain icons (legend and tooltip) ---------- */
-.cityMap .terrainIcon {
+.terrainIcon {
   width: 22px; height: 22px; border-radius: 5px; flex: none;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.cityMap .terrainIcon.small { width: 14px; height: 14px; border-radius: 3px; }
-.cityMap .terrainIcon.road {
+.terrainIcon.small { width: 14px; height: 14px; border-radius: 3px; }
+.terrainIcon.road {
   background:
     linear-gradient(90deg, transparent 46%, #d9b553 46%, #d9b553 54%, transparent 54%) 0 0 / 100% 8px,
     linear-gradient(#2c3037, #1f2328);
   background-size: 100% 8px, 100% 100%;
   background-repeat: repeat-y, no-repeat;
 }
-.cityMap .terrainIcon.grass {
+.terrainIcon.grass {
   background:
     radial-gradient(circle at 25% 30%, #6f9a45 0 2px, transparent 3px),
     radial-gradient(circle at 70% 65%, #6f9a45 0 2px, transparent 3px),
     radial-gradient(circle at 60% 20%, #4d7a33 0 2px, transparent 3px),
     linear-gradient(135deg, #2f5a2a, #3d6b33);
 }
-.cityMap .terrainIcon.mud {
+.terrainIcon.mud {
   background:
     radial-gradient(ellipse at 65% 60%, #101416 0 26%, transparent 32%),
     radial-gradient(circle at 25% 30%, #8a6a4c 0 1.5px, transparent 2.5px),
     linear-gradient(135deg, #4a3020, #6b4630);
 }
-.cityMap .terrainIcon.ford {
+.terrainIcon.ford {
   background:
     repeating-linear-gradient(160deg, rgba(255, 255, 255, 0.18) 0 1.5px, transparent 1.5px 6px),
     linear-gradient(135deg, #12506a, #2a8aa5);
 }
-.cityMap .terrainIcon.obstacle {
+.terrainIcon.obstacle {
   background:
     linear-gradient(#25272c, #25272c) center / 64% 64% no-repeat,
     repeating-linear-gradient(45deg, #f2c94c 0 3px, #111 3px 6px);
 }
 
-.cityMap .markerIcon { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center; }
-.cityMap .markerIcon::before { content: ""; display: block; background: currentColor; }
-.cityMap .markerIcon.dot::before { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
-.cityMap .markerIcon.line::before { width: 18px; height: 4px; border-radius: 2px; box-shadow: 0 0 6px currentColor; }
-.cityMap .markerIcon.gem::before { width: 9px; height: 9px; transform: rotate(45deg); box-shadow: 0 0 8px currentColor; }
-.cityMap .markerIcon.hex::before { width: 12px; height: 11px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
-.cityMap .markerIcon.portal::before { width: 9px; height: 9px; border-radius: 50%; background: transparent; border: 2.5px solid currentColor; box-shadow: 0 0 8px currentColor; }
-.cityMap .markerIcon.frontier::before { width: 10px; height: 10px; border-radius: 2px; background: transparent; border: 2px solid #ffe08a; }
+.markerIcon { width: 18px; height: 18px; flex: none; display: inline-grid; place-items: center; }
+.markerIcon::before { content: ""; display: block; background: currentColor; }
+.markerIcon.dot::before { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 8px currentColor; }
+.markerIcon.line::before { width: 18px; height: 4px; border-radius: 2px; box-shadow: 0 0 6px currentColor; }
+.markerIcon.gem::before { width: 9px; height: 9px; transform: rotate(45deg); box-shadow: 0 0 8px currentColor; }
+.markerIcon.hex::before { width: 12px; height: 11px; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.markerIcon.portal::before { width: 9px; height: 9px; border-radius: 50%; background: transparent; border: 2.5px solid currentColor; box-shadow: 0 0 8px currentColor; }
+.markerIcon.frontier::before { width: 10px; height: 10px; border-radius: 2px; background: transparent; border: 2px solid #ffe08a; }
 
 /* ---------- legend ---------- */
 .cityMap .mapLegend {
@@ -235,9 +236,9 @@
 /* ---------- search playback ---------- */
 .cityMap .playbackBar {
   position: absolute;
-  left: 234px;
+  left: 12px;
   right: 12px;
-  bottom: 44px;
+  bottom: 12px;
   z-index: 4;
   padding: 8px 10px;
   display: grid;
@@ -246,8 +247,8 @@
 .cityMap .playbackControls { display: flex; align-items: center; gap: 6px; }
 .cityMap .iconButton { width: 32px; height: 30px; padding: 0; display: grid; place-items: center; color: var(--map-ink); }
 .cityMap .iconButton svg { width: 14px; height: 14px; }
-.cityMap .iconButton.play { width: 38px; height: 34px; border-radius: 9px; background: var(--map-accent); color: #06110f; }
-.cityMap .iconButton.play:hover { background: #7fe6da; color: #06110f; }
+.cityMap .iconButton.play { width: 38px; height: 34px; border-radius: 9px; background: var(--map-accent); color: #10261c; }
+.cityMap .iconButton.play:hover { background: #a3eccb; color: #10261c; }
 .cityMap .scrub {
   flex: 1;
   min-width: 80px;
@@ -292,6 +293,12 @@
 .cityMap .counter small { font-size: 11px; color: var(--map-muted); font-weight: 500; }
 .cityMap .counter.muted strong { color: var(--map-muted); font-size: 13px; }
 
+.cityMap .playbackBar.beside { left: 234px; bottom: 44px; }
+.cityMap .searchScale { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; }
+.cityMap .searchScale .scaleBar { width: 64px; display: inline-block; }
+.cityMap .scaleCaption { color: var(--map-muted); font-size: 11px; white-space: nowrap; }
+.scaleBar.search { height: 7px; border-radius: 4px; background: linear-gradient(90deg, #1b3a8a, #23a6c9, #7fe0b0, #f6d36b, #ff7a59); }
+
 /* ---------- algorithm picker ---------- */
 .cityMap .searchLab { padding: 8px 10px; display: grid; gap: 7px; min-width: 260px; }
 .cityMap .searchLab h3 { margin: 0; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--map-muted); font-weight: 600; }
@@ -299,8 +306,8 @@
 .cityMap .labRow .slot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .cityMap .labRow input[type="number"] { width: 72px; }
 .cityMap .labActions { display: flex; gap: 6px; align-items: center; }
-.cityMap .runButton { background: var(--map-accent); color: #06110f; font-weight: 650; padding: 6px 14px; }
-.cityMap .runButton:hover { background: #7fe6da; color: #06110f; }
+.cityMap .runButton { background: var(--map-accent); color: #10261c; font-weight: 650; padding: 6px 14px; }
+.cityMap .runButton:hover { background: #a3eccb; color: #10261c; }
 .cityMap .labStatus { color: var(--map-muted); font-size: 11.5px; }
 .cityMap .labStatus.error { color: #ff8d9e; }
 .cityMap .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.2); border-top-color: var(--map-accent); animation: mapSpin 0.8s linear infinite; display: inline-block; vertical-align: -2px; margin-right: 6px; }

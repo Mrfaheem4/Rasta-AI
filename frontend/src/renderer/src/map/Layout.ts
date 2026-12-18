@@ -8,10 +8,10 @@ export const waterLevel = -0.045;
 export const tileBottom = -0.6;
 
 export const palette = {
-  background: "#0a0d12",
-  board: "#11161d",
-  rim: "#5ad1c4",
-  grid: "#8fb3c9",
+  background: "#19191c",
+  board: "#1d1d21",
+  rim: "#86e5b9",
+  grid: "#c9d2da",
   route: ["#86e5b9", "#f2c58f", "#f0a8b4", "#9ccdf0", "#bdaef2"],
   tunnel: ["#bdaef2", "#7fd8f0", "#f5a3d0", "#f2d38f"],
   depot: "#86e5b9",

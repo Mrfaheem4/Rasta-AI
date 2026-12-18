@@ -32,15 +32,19 @@ function TraceCounters({ city, prepared, shown, progress, accent }: {
   );
 }
 
-export function PlaybackBar({ city, playback, traces, coloring, onColoring }: {
+export function PlaybackBar({ city, playback, traces, coloring, onColoring, scaleLabel, beside }: {
   city: CityData; playback: SearchPlayback; traces: PreparedTrace[]; coloring: SearchColoring; onColoring: (value: SearchColoring) => void;
+  /** What the colour ramp means, e.g. "g cost". */
+  scaleLabel: string;
+  /** True when the built-in legend sits to the left, so the bar starts after it. */
+  beside: boolean;
 }) {
   const snapshot = useSyncExternalStore(playback.subscribe, playback.getSnapshot, playback.getSnapshot);
   const base = Math.max(12, Math.round(Math.max(1, ...traces.map((t) => t.cells.length)) / 8));
   const multiplier = snapshot.speed / base;
   const accents = ["#5ad1c4", "#f2c58f"];
   return (
-    <div className="playbackBar glass" role="group" aria-label="Search playback">
+    <div className={"playbackBar glass" + (beside ? " beside" : "")} role="group" aria-label="Search playback">
       <div className="playbackControls">
         <button type="button" className="iconButton" aria-label="Step back one expansion" onClick={() => playback.step(-1)}>
           <svg viewBox="0 0 16 16" aria-hidden><path d="M4 3v10M13 3 6 8l7 5z" fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
@@ -64,6 +68,11 @@ export function PlaybackBar({ city, playback, traces, coloring, onColoring }: {
           </select>
           <span className="mono speedRate">{Math.round(snapshot.speed)}/s</span>
         </label>
+        <div className="searchScale" aria-label={"Colour scale: low to high " + scaleLabel}>
+          <span className="scaleBar search" aria-hidden />
+          <span className="scaleCaption">low → high {scaleLabel}</span>
+          <span className="markerIcon frontier" aria-hidden /><span className="scaleCaption">frontier</span>
+        </div>
         <div className="segmented small" role="group" aria-label="Colour expanded cells by">
           {colorings.map((item) => (
             <button key={item.id} type="button" title={item.hint} aria-pressed={coloring === item.id} onClick={() => onColoring(item.id)}>{item.label}</button>

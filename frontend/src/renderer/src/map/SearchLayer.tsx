@@ -7,6 +7,7 @@ import {
 import type { Line2 } from "three-stdlib";
 import { VehicleModel } from "./Actors";
 import { cellToWorld, palette, pathPoints, tileTop, terrainNames } from "./Layout";
+import { BoardDimmer } from "./Overlays";
 import { mapClock } from "./Shaders";
 import { colourValues, easeInOut, FrontierTracker, type PreparedTrace, type SearchPlayback } from "./SearchTimeline";
 import type { CityData, SearchColoring } from "./Types";
@@ -85,7 +86,7 @@ function ExpandedTiles({ city, prepared, coloring, playback, board, reducedMotio
         float rim = smoothstep(0.36, 0.5, edge);
         vec3 col = searchRamp(vValue);
         col = mix(col, vec3(1.0), clamp(vFresh, 0.0, 1.0) * 0.85);
-        float alpha = (0.42 + 0.4 * rim) * (1.0 - 0.45 * uPath) + vFresh * 0.4;
+        float alpha = (0.62 + 0.3 * rim) * (1.0 - 0.4 * uPath) + vFresh * 0.4;
         gl_FragColor = vec4(col * (1.0 + vFresh * 1.6), alpha);
       }`,
   }), []);
@@ -238,11 +239,13 @@ function PathReveal({ city, prepared, playback, board, reducedMotion }: {
   );
 }
 
+/** Dims the city under an active search so the expansion wave reads against busy terrain. */
 export function SearchLayer({ city, prepared, coloring, playback, board, reducedMotion }: {
   city: CityData; prepared: PreparedTrace; coloring: SearchColoring; playback: SearchPlayback; board: number; reducedMotion: boolean;
 }) {
   return (
     <group>
+      <BoardDimmer city={city} />
       <ExpandedTiles city={city} prepared={prepared} coloring={coloring} playback={playback} board={board} reducedMotion={reducedMotion} />
       <Frontier city={city} prepared={prepared} playback={playback} board={board} />
       {prepared.trace.found && <PathReveal city={city} prepared={prepared} playback={playback} board={board} reducedMotion={reducedMotion} />}

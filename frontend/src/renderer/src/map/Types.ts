@@ -83,4 +83,21 @@ export interface CityMapProps {
   describeCell?: (cell: Cell) => string | null;
   initialCamera?: CameraPreset;
   className?: string;
+  /** Hosts with their own legend or hover readout can turn the built-in ones off. */
+  showLegend?: boolean;
+  showTooltip?: boolean;
+  showFrameMeter?: boolean;
+  /** Called when the hovered cell changes (null when the pointer leaves the board). */
+  onHover?: (info: HoverInfo | null) => void;
+}
+
+export interface HoverInfo {
+  cell: Cell;
+  /** Which board in compare mode (0 = left / only). */
+  board: number;
+  terrain: TerrainName | "obstacle";
+  /** "Entry cost 7" or "Obstacle – impassable (building)". */
+  cost: string;
+  blocked: boolean;
+  lines: { text: string; tone?: string }[];
 }

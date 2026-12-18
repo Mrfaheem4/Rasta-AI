@@ -1,7 +1,7 @@
-import { useHover, type HoverStore } from "./HoverStore";
+import { useHover, type HoverState, type HoverStore } from "./HoverStore";
 import { sameCell, terrainOf } from "./Layout";
 import type { ObstacleKind } from "./PropPlan";
-import type { Cell, CityData } from "./Types";
+import type { Cell, CityData, HoverInfo } from "./Types";
 
 const obstacleNames: Record<ObstacleKind, string> = { building: "building", roadblock: "roadblock", rocks: "rock pile" };
 
@@ -14,9 +14,8 @@ export interface TooltipContext {
   describeCell: ((cell: Cell) => string | null) | undefined;
 }
 
-export function Tooltip({ store, context }: { store: HoverStore; context: TooltipContext }) {
-  const hover = useHover(store);
-  if (!hover) return null;
+/** Everything the map knows about the hovered cell, for the floating tooltip or a host readout. */
+export function describeHover(context: TooltipContext, hover: HoverState): HoverInfo {
   const { city, risk } = context;
   const [row, col] = hover.cell;
   const terrain = terrainOf(city, row, col);
@@ -35,21 +34,28 @@ export function Tooltip({ store, context }: { store: HoverStore; context: Toolti
   const extra = context.describeCell?.(hover.cell);
   if (extra) lines.push({ text: extra });
   const kind = terrain === "obstacle" ? context.obstacleKind(hover.cell) : undefined;
+  const cost = terrain === "obstacle"
+    ? "Obstacle – impassable" + (kind ? " (" + obstacleNames[kind] + ")" : "")
+    : "Entry cost " + city.terrainCost[terrain];
+  return { cell: hover.cell, board: hover.board, terrain, cost, blocked: terrain === "obstacle", lines };
+}
+
+export function Tooltip({ store, context }: { store: HoverStore; context: TooltipContext }) {
+  const hover = useHover(store);
+  if (!hover) return null;
+  const info = describeHover(context, hover);
+  const [row, col] = info.cell;
   const flipX = hover.x > 260;
   return (
     <div className="mapTooltip glass" role="status" aria-live="polite"
       style={{ left: hover.x, top: hover.y, transform: `translate(${flipX ? "calc(-100% - 14px)" : "14px"}, 14px)` }}>
       <div className="tooltipHead">
         <span className="mono">({row}, {col})</span>
-        <span className={"terrainIcon small " + terrain} aria-hidden />
-        <strong>{terrain === "obstacle" ? "Obstacle" : terrain[0]?.toUpperCase() + terrain.slice(1)}</strong>
+        <span className={"terrainIcon small " + info.terrain} aria-hidden />
+        <strong>{info.terrain === "obstacle" ? "Obstacle" : info.terrain[0]?.toUpperCase() + info.terrain.slice(1)}</strong>
       </div>
-      <div className={"tooltipCost" + (terrain === "obstacle" ? " blocked" : "")}>
-        {terrain === "obstacle"
-          ? "Obstacle – impassable" + (kind ? " (" + obstacleNames[kind] + ")" : "")
-          : "Entry cost " + city.terrainCost[terrain]}
-      </div>
-      {lines.map((line) => <div key={line.text} className={"tooltipLine " + (line.tone ?? "")}>{line.text}</div>)}
+      <div className={"tooltipCost" + (info.blocked ? " blocked" : "")}>{info.cost}</div>
+      {info.lines.map((line) => <div key={line.text} className={"tooltipLine " + (line.tone ?? "")}>{line.text}</div>)}
     </div>
   );
 }

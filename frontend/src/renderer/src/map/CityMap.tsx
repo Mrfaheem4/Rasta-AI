@@ -11,13 +11,13 @@ import { Landmarks } from "./Landmarks";
 import { boardCenter, palette } from "./Layout";
 import { Legend, type LegendEntry } from "./Legend";
 import { Obstacles } from "./Obstacles";
-import { GridLines, HoverHighlight, PickPlane, RiskLayer, RouteLine } from "./Overlays";
+import { GridLines, HoverHighlight, PickPlane, RiskLayer, RouteLine, riskRange } from "./Overlays";
 import { PlaybackBar } from "./PlaybackBar";
 import type { ObstacleKind, ObstacleLayout } from "./PropPlan";
 import { SearchLayer } from "./SearchLayer";
 import { costToReach, prepareTrace, SearchPlayback } from "./SearchTimeline";
 import { Terrain } from "./Terrain";
-import { Tooltip } from "./Tooltip";
+import { describeHover, Tooltip, type TooltipContext } from "./Tooltip";
 import type { CameraPreset, Cell, CityData, CityMapProps, MapActors, MapRoute, ParcelMarker, Quality, SearchColoring } from "./Types";
 import "./CityMap.css";
 
@@ -124,10 +124,11 @@ function PlaybackDriver({ playback }: { playback: SearchPlayback }) {
   return null;
 }
 
-const coloringNames: Record<SearchColoring, string> = { g: "Expanded cells · g cost", order: "Expanded cells · order", layer: "Expanded cells · parcels delivered" };
+const coloringNames: Record<SearchColoring, string> = { g: "g cost", order: "expansion order", layer: "parcels delivered" };
 
 export function CityMap({
   city, routes = [], risk, actors, parcels, search, compare, stamp, hud, legendExtra = [], describeCell, initialCamera = "iso", className,
+  showLegend = true, showTooltip = true, showFrameMeter = true, onHover,
 }: CityMapProps) {
   const reducedMotion = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
@@ -174,6 +175,32 @@ export function CityMap({
     })),
     ...legendExtra,
   ];
+  const riskSpan = useMemo(() => (risk ? riskRange(risk) : undefined), [risk]);
+  const tooltipContext: TooltipContext = {
+    city, risk, describeCell,
+    obstacleKind: (cell: Cell) => kinds.current.get(cell[0] * city.cols + cell[1]),
+    searchInfo: (board: number, cell: Cell) => {
+      const trace = prepared[board];
+      const first = trace?.firstAt.get(cell[0] * city.cols + cell[1]);
+      if (!trace || first === undefined || first >= playback.shown(board)) return null;
+      return (comparing ? trace.trace.label + ": " : "") + "expanded #" + (first + 1) + " · " + (trace.layers[first] ?? 0)
+        + " delivered · g " + Math.round(trace.g[first] ?? 0);
+    },
+  };
+  const contextRef = useRef(tooltipContext);
+  contextRef.current = tooltipContext;
+  useEffect(() => {
+    if (!onHover) return;
+    let last = "";
+    // report only when the cell changes, so pointer motion inside a cell costs the host nothing
+    return store.subscribe(() => {
+      const hover = store.get();
+      const key = hover ? hover.board + ":" + hover.cell.join(",") : "";
+      if (key === last) return;
+      last = key;
+      onHover(hover ? describeHover(contextRef.current, hover) : null);
+    });
+  }, [store, onHover]);
   const description = "3D city grid, " + city.rows + " by " + city.cols + ", with depot, " + city.stops.length + " stops and "
     + city.tunnels.length + " tunnel pairs" + (routes.length ? ", " + routes.length + " route" + (routes.length > 1 ? "s" : "") : "")
     + (risk ? ", delay risk overlay" : "") + (actors?.caption ? ", " + actors.caption : "");
@@ -183,8 +210,8 @@ export function CityMap({
       <LabelLayerContext.Provider value={labelLayer}>
       <Canvas
         className="cityCanvas"
-        shadows={quality === "high"}
-        dpr={quality === "high" ? Math.min(1.5, window.devicePixelRatio || 1) : 0.85}
+        shadows={quality === "high" ? "percentage" : false}
+        /* no dpr prop: Canvas re-applies it on every render, which would undo AdaptiveResolution */
         gl={{ antialias: quality === "high", powerPreference: "high-performance" }}
         camera={{ position: [0, 60, 40], fov: 32, near: 0.5, far: 600 }}
         onPointerMissed={() => store.set(null)}
@@ -213,7 +240,10 @@ export function CityMap({
       <div className="labelLayer" ref={labelLayer} aria-hidden />
 
       <div className="mapHud top">
-        <div className="hudLeft">{hud}</div>
+        <div className="hudLeft">
+          {hud}
+          {showFrameMeter && stats && <span className="frameMeter mono" title="Mean frame time and render scale">{stats.frameMs.toFixed(1)} ms · {Math.round(stats.fps)} fps · {stats.dpr.toFixed(2)}x</span>}
+        </div>
         <div className="hudRight">
           <div className="segmented" role="group" aria-label="Camera">
             {presets.map((item) => (
@@ -229,23 +259,13 @@ export function CityMap({
           </div>
         </div>
       </div>
-      <Legend city={city} extra={legend} risk={!!risk} search={prepared.length ? coloringNames[coloring] : null} />
-      {prepared.length > 0 && <PlaybackBar city={city} playback={playback} traces={prepared} coloring={coloring} onColoring={setColoring} />}
-      <Tooltip store={store} context={{
-        city, risk, describeCell,
-        obstacleKind: (cell: Cell) => kinds.current.get(cell[0] * city.cols + cell[1]),
-        searchInfo: (board: number, cell: Cell) => {
-          const trace = prepared[board];
-          const first = trace?.firstAt.get(cell[0] * city.cols + cell[1]);
-          if (!trace || first === undefined || first >= playback.shown(board)) return null;
-          return (comparing ? trace.trace.label + ": " : "") + "expanded #" + (first + 1) + " · " + (trace.layers[first] ?? 0)
-            + " delivered · g " + Math.round(trace.g[first] ?? 0);
-        },
-      }} />
+      {showLegend && <Legend city={city} extra={legend} risk={riskSpan} />}
+      {prepared.length > 0 && <PlaybackBar city={city} playback={playback} traces={prepared} coloring={coloring} onColoring={setColoring}
+        scaleLabel={coloringNames[coloring]} beside={showLegend} />}
+      {showTooltip && <Tooltip store={store} context={tooltipContext} />}
       <div className="mapHud bottom">
         <span />
         <div className="hudRight">
-          {stats && <span className="frameMeter mono" title="Mean frame time">{stats.frameMs.toFixed(1)} ms · {Math.round(stats.fps)} fps · {stats.dpr.toFixed(2)}x</span>}
           {stamp && <span className="mapStamp">{stamp}</span>}
         </div>
       </div>
