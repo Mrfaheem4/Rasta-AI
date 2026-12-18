@@ -7,6 +7,7 @@ from world.DeliveryProblem import DeliveryProblem
 from world.Heuristics import StopDistances, tunnelMst
 from world.World import World
 
+interceptHorizon = 30  # agent steps ahead that the interception forecast covers
 contestRadius = 2  # contest only when a parcel is carried and the rival is this close (theft threat)
 standoffWindow = 6  # contest turns in a row without a drop in tunnelMst h count as a standoff
 escapeTurns = 4  # turns of rival-avoiding plan after a standoff
@@ -50,11 +51,43 @@ class AvoidCell:
                 yield action, nextState, cost + (self.penalty if cell in self.penaltyCells else 0)
 
 
+class DeliverFirst:
+    """Forbid the depot while parcels are carried: deliver what is on board before reloading."""
+
+    def __init__(self, problem, depot):
+        self.problem = problem
+        self.depot = depot
+
+    def initialState(self):
+        return self.problem.initialState()
+
+    def isGoal(self, state) -> bool:
+        return self.problem.isGoal(state)
+
+    def successors(self, state):
+        for action, nextState, cost in self.problem.successors(state):
+            if not (state[2] and nextState[0] == self.depot):
+                yield action, nextState, cost
+
+
 class DeliveryAgent:
     """Follows an A*(tunnelMst) plan. Replans after slips, thefts, or when the rival blocks or is
     adjacent to the next cell (blockReplans); plans avoid the rival's cell. Contests a threatening
     rival with alphaBeta; a standoff (no progress for standoffWindow contest turns) is broken by
-    following the rival-avoiding plan for escapeTurns."""
+    following the rival-avoiding plan for escapeTurns.
+
+    timedModel: contest in RivalGame under the simulator's rules (rival speed and theft cooldown)
+        instead of the pessimistic full-speed, no-cooldown game.
+    cooldownSafe: while the theft cooldown is above this many turns no theft can happen, so the agent
+        neither contests nor routes around the rival: it follows its plan straight past it (None
+        contests and avoids regardless of the cooldown).
+    depotGuard: while the rival is within this Manhattan distance of the depot, plans deliver every
+        carried parcel before going back to reload (0 turns this off). A reload next to the rival
+        hands it a full load to steal from.
+    interceptPenalty: while parcels are carried, plans pay this extra cost to enter a cell the rival
+        can reach before the agent (see interceptCells); 0 turns it off.
+    slipAllowance: expected agent turns per planned step under slip, for that forecast.
+    """
 
     def __init__(
         self,
@@ -65,6 +98,12 @@ class DeliveryAgent:
         radius=4,
         *,
         threatPenalty=0,
+        timedModel=True,
+        contestRadius=contestRadius,
+        cooldownSafe=3,
+        depotGuard=8,
+        interceptPenalty=0,
+        slipAllowance=1.5,
     ):
         self.world = world
         self.distances = distances
@@ -73,6 +112,13 @@ class DeliveryAgent:
         self.depth = depth
         self.radius = radius
         self.threatPenalty = threatPenalty
+        self.timedModel = timedModel
+        self.contestRadius = contestRadius
+        self.cooldownSafe = cooldownSafe
+        self.depotGuard = depotGuard
+        self.interceptPenalty = interceptPenalty
+        self.slipAllowance = slipAllowance
+        self.rivalEvery = 1
         self.route = None
         self.plannedCost = None
         self.inContest = False
@@ -94,6 +140,11 @@ class DeliveryAgent:
         """Plan from s. With avoid, route around the rival's cell if that is possible at all; a cut-off
         rival makes the avoiding search exhaustive, so it falls back to the plain plan."""
         problem = DeliveryProblem(self.world, s.agent, s.deliveredMask, carriedMask=s.carriedMask)
+        depot = self.world.instance.start
+        if self.depotGuard and s.carriedMask and manhattan(s.rival, depot) <= self.depotGuard:
+            problem = DeliverFirst(problem, depot)  # deliveries stay reachable: the depot only reloads
+        if self.interceptPenalty and s.carriedMask and s.theftCooldown <= (self.cooldownSafe or 0):
+            problem = AvoidCell(problem, None, self.interceptCells(s), self.interceptPenalty)
         if avoid:
             pending = [c for c, bit in self.world.stopBit.items() if not s.deliveredMask & bit]
             seen = self.reachable(s.agent, s.rival)
@@ -103,6 +154,32 @@ class DeliveryAgent:
                 if result.found:
                     return result
         return self.astar(problem)
+
+    def stepsFrom(self, source, limit, teleport):
+        """Breadth-first step counts from source up to limit (4-way moves, plus tunnels if teleport)."""
+        steps, frontier = {source: 0}, [source]
+        for depth in range(1, limit + 1):
+            nextFrontier = []
+            for cell in frontier:
+                for action, nxt, _ in self.world.neighbors(cell):
+                    if nxt not in steps and (teleport or action != "teleport"):
+                        steps[nxt] = depth
+                        nextFrontier.append(nxt)
+            frontier = nextFrontier
+        return steps
+
+    def interceptCells(self, s) -> set:
+        """Cells within interceptHorizon agent steps that the rival (walking, no tunnels, one move per
+        rivalEvery turns) reaches no later than one cell short of the agent's expected arrival, which
+        allows slipAllowance turns per step. Entering them invites a theft or a block."""
+        agentSteps = self.stepsFrom(s.agent, interceptHorizon, True)
+        reach = int(interceptHorizon * self.slipAllowance) // self.rivalEvery + 1
+        rivalSteps = self.stepsFrom(s.rival, reach, False)
+        return {
+            cell
+            for cell, k in agentSteps.items()
+            if cell in rivalSteps and (rivalSteps[cell] - 1) * self.rivalEvery <= k * self.slipAllowance
+        }
 
     def threatCells(self, rival):
         predicted = {
@@ -134,12 +211,23 @@ class DeliveryAgent:
             return None
         return {a: c for a, c, _ in self.world.neighbors(s.agent)}.get(self.route[0])
 
-    def contest(self, s) -> str:
+    def contest(self, sim, s) -> str:
         self.contestTurns += 1
         self.inContest = True
         self.route = None
         root = (s.agent, s.rival, s.deliveredMask, s.carriedMask)
-        game = RivalGame(self.world, root, self.radius, self.evaluation)
+        if self.timedModel:
+            root += (s.theftCooldown, sim.rivalTurns % sim.rivalEvery)
+            game = RivalGame(
+                self.world,
+                root,
+                self.radius,
+                self.evaluation,
+                rivalEvery=sim.rivalEvery,
+                theftCooldown=sim.cooldownLength,
+            )
+        else:
+            game = RivalGame(self.world, root, self.radius, self.evaluation)
         move = alphaBeta(game, root, self.depth, order=orderMoves(game)).move
         self.progress.append(self.heuristic((s.agent, s.deliveredMask, s.carriedMask)))
         if len(self.progress) >= standoffWindow and self.progress[-1] >= self.progress[-standoffWindow]:
@@ -152,12 +240,14 @@ class DeliveryAgent:
         slipped, theft = self.lastSlipped, self.lastTheft
         self.lastSlipped = self.lastTheft = False
         if self.plannedCost is None:
+            self.rivalEvery = sim.rivalEvery
             first = self.planFrom(s)
             self.plannedCost = first.cost
             self.route = list(first.actions)
-        threatened = s.carriedMask != 0 and chebyshev(s.agent, s.rival) <= contestRadius
+        immune = self.cooldownSafe is not None and s.theftCooldown > self.cooldownSafe
+        threatened = not immune and s.carriedMask != 0 and chebyshev(s.agent, s.rival) <= self.contestRadius
         if threatened and self.escapeLeft == 0:
-            return self.contest(s)
+            return self.contest(sim, s)
         if self.escapeLeft > 0:
             self.escapeLeft -= 1
         if self.inContest:
@@ -165,9 +255,12 @@ class DeliveryAgent:
             self.progress = []
             self.route = None
         nxt = self.nextCell(s)
+        # an empty or immune agent has nothing to lose next to the rival: only its cell is in the way
+        exposed = s.carriedMask != 0 and not immune
         blocked = nxt is not None and (
-            manhattan(nxt, s.rival) <= 1
-            or (self.threatPenalty and s.carriedMask and nxt in self.threatCells(s.rival))
+            nxt == s.rival
+            or (exposed and manhattan(nxt, s.rival) <= 1)
+            or (exposed and self.threatPenalty and nxt in self.threatCells(s.rival))
         )
         if self.route is None or not self.route or slipped or theft or blocked:
             self.replans += 1
