@@ -45,63 +45,96 @@ def emptyCounters() -> dict:
 
 
 def runDispatcher(
-    request: dict, generate, validate: bool = True, maxTurns: int = 6, *, project=False
+    request: dict,
+    generate,
+    validate: bool = True,
+    maxTurns: int = 6,
+    *,
+    project=False,
+    prompt=None,
+    maxErrors=None,
+    execute=None,
 ) -> dict:
+    """Run the Thought/Action loop. Each trace step has a kind: parse, unknownTool, invalid,
+    badArgs, executed, pending or final. maxErrors stops after that many rejected replies
+    (1 means no retry). execute(name, args) replaces the real tools, for example with stubs."""
     available = projectTools if project else tools
+    if execute is None:
+        execute = stampedProjectResult if project else (lambda name, args: tools[name](**args))
     pending = None
     messages = [
-        {"role": "system", "content": systemPrompt(project)},
+        {"role": "system", "content": prompt if prompt is not None else systemPrompt(project)},
         {"role": "user", "content": request["text"]},
     ]
     counters = emptyCounters()
     trace, results, final = [], [], None
+    errors = 0
+
+    def record(kind, thought, action, observation, reply, fixed=None):
+        trace.append(
+            {
+                "kind": kind,
+                "thought": thought,
+                "action": action,
+                "args": fixed,
+                "observation": observation,
+                "reply": reply,
+            }
+        )
+
     for _ in range(maxTurns):
         reply = generate(messages)
         messages.append({"role": "assistant", "content": reply})
         thought, action, answer, error = parseReply(reply)
         if error:
             counters["parseErrors"] += 1
+            kind = "parse"
             observation = f"parse error: {error}. Reply with Thought, then Action JSON, or Final."
         elif action is None:
             final = answer
-            trace.append({"thought": thought, "action": None, "observation": None})
+            record("final", thought, None, None, reply)
             break
         elif not isinstance(action["tool"], str) or action["tool"] not in available:
             counters["wrongTool"] += 1
+            kind = "unknownTool"
             observation = f"unknown tool {action['tool']!r}; available: {sorted(available)}"
         else:
             name, args = action["tool"], action.get("args", {})
             if project:
-                ok, errors, fixed = validateProjectCall(name, args, baseInstance())
+                ok, problems, fixed = validateProjectCall(name, args, baseInstance())
             else:
-                ok, errors, fixed = validateCall(name, args, baseInstance()) if validate else (True, [], args)
+                ok, problems, fixed = (
+                    validateCall(name, args, baseInstance()) if validate else (True, [], args)
+                )
             if not ok:
-                if any("invented" in e for e in errors):
+                if any("invented" in e for e in problems):
                     counters["inventedArgs"] += 1
-                if any("invented" not in e for e in errors):
+                if any("invented" not in e for e in problems):
                     counters["invalidArgs"] += 1
-                observation = "validation failed, the tool was not run: " + "; ".join(errors)
+                kind = "invalid"
+                observation = "validation failed, the tool was not run: " + "; ".join(problems)
             elif project and name == "reschedule":
                 pending = {"tool": name, "args": fixed}
-                trace.append(
-                    {"thought": thought, "action": action, "observation": "Operator confirmation required"}
-                )
+                record("pending", thought, action, "Operator confirmation required", reply, fixed)
                 break
             else:
                 try:
-                    result = stampedProjectResult(name, fixed) if project else tools[name](**fixed)
+                    result = execute(name, fixed)
                 except (TypeError, ValueError, FileNotFoundError) as err:
                     counters["inventedArgs" if "unexpected keyword" in str(err) else "invalidArgs"] += 1
+                    kind = "badArgs"
                     observation = f"bad arguments: {err}"
                 else:
                     counters["toolCalls"] += 1
                     results.append({"tool": name, "args": fixed, "result": result})
-                    observation = json.dumps(result)
-                    trace.append({"thought": thought, "action": action, "observation": result})
-                    messages.append({"role": "user", "content": "Observation: " + observation})
+                    record("executed", thought, action, result, reply, fixed)
+                    messages.append({"role": "user", "content": "Observation: " + json.dumps(result)})
                     continue
-        trace.append({"thought": thought, "action": action, "observation": observation})
+        record(kind, thought, action, observation, reply)
         messages.append({"role": "user", "content": "Observation: " + observation})
+        errors += 1
+        if maxErrors is not None and errors >= maxErrors:
+            break
     run = {"final": final, "trace": trace, "results": results, **counters}
     if project:
         run.update(pending=pending, needsConfirmation=pending is not None, stamp=stampLine)
