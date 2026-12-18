@@ -238,8 +238,9 @@ function Buildings({ layout, quality }: { layout: ObstacleLayout; quality: Quali
   );
 }
 
-export function Obstacles({ city, quality }: { city: CityData; quality: Quality }) {
+export function Obstacles({ city, quality, onLayout }: { city: CityData; quality: Quality; onLayout?: (layout: ObstacleLayout) => void }) {
   const layout = useObstacleLayout(city);
+  useEffect(() => { if (layout) onLayout?.(layout); }, [layout, onLayout]);
   const box = useMemo(() => new BoxGeometry(1, 1, 1), []);
   const material = useMemo(() => plinthMaterial(), []);
   const { items, masks } = useMemo(() => {
