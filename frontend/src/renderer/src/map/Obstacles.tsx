@@ -154,7 +154,7 @@ const propColors: Record<PropKind, (tint: number) => string> = {
   debris: (t) => new Color().setHSL(0.6, 0.03, 0.2 + t * 0.15).getStyle(),
 };
 
-function PropMeshes({ layout, quality }: { layout: ObstacleLayout; quality: Quality }) {
+function PropMeshes({ layout, quality, detail }: { layout: ObstacleLayout; quality: Quality; detail: boolean }) {
   const geometries = useMemo(() => ({
     rock0: rockGeometry(11), rock1: rockGeometry(23), rock2: rockGeometry(37), pebble: new IcosahedronGeometry(1, 0),
     barrier: barrierGeometry(), cone: coneGeometry(), debris: new BoxGeometry(1, 1, 1),
@@ -185,7 +185,7 @@ function PropMeshes({ layout, quality }: { layout: ObstacleLayout; quality: Qual
   return (
     <group>
       {meshes.map((mesh) => <primitive key={mesh.uuid} object={mesh} />)}
-      {quality === "high" && <primitive object={pebbles} />}
+      {quality === "high" && detail && <primitive object={pebbles} />}
     </group>
   );
 }
@@ -238,7 +238,9 @@ function Buildings({ layout, quality }: { layout: ObstacleLayout; quality: Quali
   );
 }
 
-export function Obstacles({ city, quality, onLayout }: { city: CityData; quality: Quality; onLayout?: (layout: ObstacleLayout) => void }) {
+export function Obstacles({ city, quality, detail = true, onLayout }: {
+  city: CityData; quality: Quality; detail?: boolean; onLayout?: (layout: ObstacleLayout) => void;
+}) {
   const layout = useObstacleLayout(city);
   useEffect(() => { if (layout) onLayout?.(layout); }, [layout, onLayout]);
   const box = useMemo(() => new BoxGeometry(1, 1, 1), []);
@@ -262,7 +264,7 @@ export function Obstacles({ city, quality, onLayout }: { city: CityData; quality
     <group>
       <primitive object={plinths} />
       {layout && <Buildings layout={layout} quality={quality} />}
-      {layout && <PropMeshes layout={layout} quality={quality} />}
+      {layout && <PropMeshes layout={layout} quality={quality} detail={detail} />}
     </group>
   );
 }

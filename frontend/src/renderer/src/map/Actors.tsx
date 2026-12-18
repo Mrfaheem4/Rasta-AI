@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { Group, MathUtils, Mesh, MeshStandardMaterial } from "three";
-import { MapLabel } from "./Landmarks";
+import { MapLabel } from "./LabelLayer";
 import { cellToWorld, palette, tileTop, terrainOf } from "./Layout";
 import { mapClock } from "./Shaders";
 import type { Cell, CityData, MapActors, ParcelMarker, VanMarker } from "./Types";
@@ -9,7 +9,7 @@ import type { Cell, CityData, MapActors, ParcelMarker, VanMarker } from "./Types
 type VehicleStyle = "van" | "rival";
 
 /** Low-poly delivery van (or the rival's pickup), facing +x before rotation. */
-function VehicleModel({ color, style }: { color: string; style: VehicleStyle }) {
+export function VehicleModel({ color, style }: { color: string; style: VehicleStyle }) {
   const light = useRef<Mesh>(null);
   const body = useMemo(() => new MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3, emissive: color, emissiveIntensity: 0.18 }), [color]);
   useFrame(() => {
@@ -23,10 +23,10 @@ function VehicleModel({ color, style }: { color: string; style: VehicleStyle }) 
     <group>
       {style === "van" ? (
         <>
-          <mesh position={[-0.04, 0.13, 0]} material={body} castShadow>
+          <mesh position={[-0.04, 0.13, 0]} material={body}>
             <boxGeometry args={[0.34, 0.18, 0.22]} />
           </mesh>
-          <mesh position={[0.16, 0.1, 0]} material={body} castShadow>
+          <mesh position={[0.16, 0.1, 0]} material={body}>
             <boxGeometry args={[0.1, 0.12, 0.21]} />
           </mesh>
           <mesh position={[0.205, 0.12, 0]}>
@@ -40,10 +40,10 @@ function VehicleModel({ color, style }: { color: string; style: VehicleStyle }) 
         </>
       ) : (
         <>
-          <mesh position={[-0.07, 0.085, 0]} material={body} castShadow>
+          <mesh position={[-0.07, 0.085, 0]} material={body}>
             <boxGeometry args={[0.24, 0.07, 0.22]} />
           </mesh>
-          <mesh position={[0.08, 0.12, 0]} material={body} castShadow>
+          <mesh position={[0.08, 0.12, 0]} material={body}>
             <boxGeometry args={[0.16, 0.14, 0.21]} />
           </mesh>
           <mesh position={[0.165, 0.14, 0]}>
@@ -112,7 +112,7 @@ export function Vehicle({ city, cell, color, style, label, offset = [0, 0], size
         <meshBasicMaterial color={color} toneMapped={false} transparent opacity={0.85} />
       </mesh>
       <VehicleModel color={color} style={style} />
-      {label && <MapLabel position={[0, 0.55, 0]} tone={style === "rival" ? "rival" : "vehicle"}>{label}</MapLabel>}
+      {label && <MapLabel position={[0, 0.55, 0]} tone={style === "rival" ? "rival" : "vehicle"} text={label} />}
     </group>
   );
 }
@@ -163,7 +163,7 @@ export function Parcels({ city, parcels }: { city: CityData; parcels: ParcelMark
         const [x, y, z] = surface(city, parcel.cell);
         const jitter = ((index * 37) % 7) / 7 - 0.5;
         return (
-          <mesh key={index} position={[x + jitter * 0.3, y + 0.08, z - jitter * 0.25]} rotation={[0, jitter * 2, 0]} castShadow>
+          <mesh key={index} position={[x + jitter * 0.3, y + 0.08, z - jitter * 0.25]} rotation={[0, jitter * 2, 0]}>
             <boxGeometry args={[0.16, 0.14, 0.16]} />
             <meshStandardMaterial color={parcel.color} emissive={parcel.color} emissiveIntensity={0.35} roughness={0.6} />
           </mesh>

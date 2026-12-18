@@ -104,7 +104,7 @@ function makeMudMaterial(): MeshStandardMaterial {
     fragmentHead: maskVaryings + mudFunctions,
     normal: `
       if (objectNormal.y > 0.5) {
-        float e = 0.04;
+        float e = 0.05;
         float h0 = mudHeight(mapBase.xz);
         float hx = mudHeight(mapBase.xz + vec2(e, 0.0));
         float hz = mudHeight(mapBase.xz + vec2(0.0, e));
@@ -250,10 +250,10 @@ function tileSets(city: CityData): Record<TerrainName, TileSet> {
   return sets;
 }
 
-export function Terrain({ city, quality }: { city: CityData; quality: Quality }) {
+export function Terrain({ city, quality, detail = true }: { city: CityData; quality: Quality; detail?: boolean }) {
   const sets = useMemo(() => tileSets(city), [city]);
   const box = useMemo(() => new BoxGeometry(1, 1, 1), []);
-  const mudBox = useMemo(() => new BoxGeometry(1, 1, 1, 7, 1, 7), []);
+  const mudBox = useMemo(() => new BoxGeometry(1, 1, 1, 6, 1, 6), []);
   const materials = useMemo(() => ({
     road: makeRoadMaterial(),
     grass: makeGrassMaterial(),
@@ -301,7 +301,7 @@ export function Terrain({ city, quality }: { city: CityData; quality: Quality })
       <primitive object={mud} />
       <primitive object={ford} />
       <primitive object={water} />
-      {quality === "high" && <primitive object={tuftMesh} />}
+      {quality === "high" && detail && <primitive object={tuftMesh} />}
     </group>
   );
 }

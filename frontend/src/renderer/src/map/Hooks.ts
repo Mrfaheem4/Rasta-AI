@@ -26,6 +26,8 @@ export interface FrameStats {
   /** Mean frame time in ms over the last second. */
   frameMs: number;
   fps: number;
+  /** Current pixel ratio (the adaptive resolution moves it). */
+  dpr: number;
 }
 
 /** Measures frame time inside the render loop and reports about twice a second. */
@@ -57,9 +59,41 @@ export function FrameMeter({ onStats }: { onStats: (stats: FrameStats) => void }
     last.current = now;
     const list = samples.current;
     const mean = list.reduce((sum, value) => sum + value, 0) / Math.max(1, list.length);
-    const stats = { frameMs: mean, fps: 1000 / Math.max(0.001, mean) };
+    const stats = { frameMs: mean, fps: 1000 / Math.max(0.001, mean), dpr: state.viewport.dpr };
     (window as unknown as { __mapStats?: FrameStats }).__mapStats = stats;
     onStats(stats);
+  });
+  return null;
+}
+
+/**
+ * Holds the frame rate by trading resolution: lowers the pixel ratio when frames run long and
+ * raises it again when there is headroom. Frames slower than 250 ms are ignored, so a background
+ * tab (where the browser throttles animation) does not drag the resolution down.
+ */
+export function AdaptiveResolution({ max, min }: { max: number; min: number }) {
+  const setDpr = useThree((state) => state.setDpr);
+  const current = useRef(max);
+  const samples = useRef({ time: 0, frames: 0, total: 0 });
+  useEffect(() => { current.current = max; setDpr(max); }, [max, setDpr]);
+  useFrame((_, delta) => {
+    if (delta > 0.25) return;
+    const sample = samples.current;
+    sample.time += delta;
+    sample.frames += 1;
+    sample.total += delta;
+    if (sample.time < 1.2) return;
+    const meanMs = (sample.total / sample.frames) * 1000;
+    sample.time = 0;
+    sample.frames = 0;
+    sample.total = 0;
+    let next = current.current;
+    if (meanMs > 18.5) next = Math.max(min, next - 0.15);
+    else if (meanMs < 12.5) next = Math.min(max, next + 0.1);
+    if (Math.abs(next - current.current) > 0.01) {
+      current.current = next;
+      setDpr(next);
+    }
   });
   return null;
 }

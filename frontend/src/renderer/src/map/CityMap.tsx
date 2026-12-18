@@ -1,20 +1,24 @@
 import { Environment, Lightformer } from "@react-three/drei";
-import { Canvas } from "@react-three/fiber";
-import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Actors, Parcels } from "./Actors";
 import { Board } from "./Board";
 import { CameraRig } from "./CameraRig";
-import { ClockDriver, FrameMeter, useReducedMotion, type FrameStats } from "./Hooks";
+import { AdaptiveResolution, ClockDriver, FrameMeter, useReducedMotion, type FrameStats } from "./Hooks";
 import { createHoverStore, type HoverStore } from "./HoverStore";
+import { LabelLayerContext, MapLabel } from "./LabelLayer";
 import { Landmarks } from "./Landmarks";
 import { boardCenter, palette } from "./Layout";
 import { Legend, type LegendEntry } from "./Legend";
 import { Obstacles } from "./Obstacles";
 import { GridLines, HoverHighlight, PickPlane, RiskLayer, RouteLine } from "./Overlays";
+import { PlaybackBar } from "./PlaybackBar";
 import type { ObstacleKind, ObstacleLayout } from "./PropPlan";
+import { SearchLayer } from "./SearchLayer";
+import { costToReach, prepareTrace, SearchPlayback } from "./SearchTimeline";
 import { Terrain } from "./Terrain";
 import { Tooltip } from "./Tooltip";
-import type { CameraPreset, Cell, CityData, CityMapProps, MapActors, MapRoute, ParcelMarker, Quality } from "./Types";
+import type { CameraPreset, Cell, CityData, CityMapProps, MapActors, MapRoute, ParcelMarker, Quality, SearchColoring } from "./Types";
 import "./CityMap.css";
 
 function Lights({ city, quality, span }: { city: CityData; quality: Quality; span: number }) {
@@ -63,6 +67,8 @@ export interface BoardLayers {
   actors: MapActors | undefined;
   parcels: ParcelMarker[] | undefined;
   reducedMotion: boolean;
+  /** Small props (grass tufts, pebbles); off in compare mode where they are sub-pixel. */
+  detail: boolean;
 }
 
 /** One complete city board: terrain, obstacles, overlays, landmarks and vehicles. */
@@ -70,13 +76,13 @@ function CityBoard({ layers, board, offset, store, container, onLayout, children
   layers: BoardLayers; board: number; offset: number; store: HoverStore; container: RefObject<HTMLDivElement | null>;
   onLayout: (layout: ObstacleLayout) => void; children?: ReactNode;
 }) {
-  const { city, quality, labels, grid, routes, risk, actors, parcels, reducedMotion } = layers;
+  const { city, quality, labels, grid, routes, risk, actors, parcels, reducedMotion, detail } = layers;
   const [cx, cz] = boardCenter(city);
   return (
     <group position={[offset - cx, 0, -cz]}>
       <Board city={city} />
-      <Terrain city={city} quality={quality} />
-      <Obstacles city={city} quality={quality} onLayout={onLayout} />
+      <Terrain city={city} quality={quality} detail={detail} />
+      <Obstacles city={city} quality={quality} detail={detail} onLayout={onLayout} />
       {grid && <GridLines city={city} />}
       {risk && <RiskLayer city={city} risk={risk} />}
       {routes.map((route, index) => (
@@ -93,11 +99,39 @@ function CityBoard({ layers, board, offset, store, container, onLayout, children
   );
 }
 
+/**
+ * Everything that casts a shadow is static (vehicles only get a ground ring), so the shadow map is
+ * rendered a few times after each change and then reused, which removes a whole render pass per frame.
+ */
+function ShadowBaker({ version }: { version: string }) {
+  const gl = useThree((state) => state.gl);
+  const pending = useRef(0);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    return () => { gl.shadowMap.autoUpdate = true; };
+  }, [gl]);
+  useEffect(() => { pending.current = 3; }, [version]);
+  useFrame(() => {
+    if (pending.current <= 0) return;
+    gl.shadowMap.needsUpdate = true;
+    pending.current--;
+  });
+  return null;
+}
+
+function PlaybackDriver({ playback }: { playback: SearchPlayback }) {
+  useFrame((_, delta) => playback.tick(Math.min(delta, 0.1)));
+  return null;
+}
+
+const coloringNames: Record<SearchColoring, string> = { g: "Expanded cells · g cost", order: "Expanded cells · order", layer: "Expanded cells · parcels delivered" };
+
 export function CityMap({
-  city, routes = [], risk, actors, parcels, stamp, hud, legendExtra = [], describeCell, initialCamera = "iso", className,
+  city, routes = [], risk, actors, parcels, search, compare, stamp, hud, legendExtra = [], describeCell, initialCamera = "iso", className,
 }: CityMapProps) {
   const reducedMotion = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
+  const labelLayer = useRef<HTMLDivElement>(null);
   const store = useMemo(() => createHoverStore(), []);
   const [preset, setPreset] = useState<CameraPreset>(initialCamera);
   const [quality, setQuality] = useState<Quality>("high");
@@ -106,9 +140,30 @@ export function CityMap({
   const [resetKey, setResetKey] = useState(0);
   const [stats, setStats] = useState<FrameStats | null>(null);
   const kinds = useRef<Map<number, ObstacleKind>>(new Map());
-  const onLayout = useCallback((layout: ObstacleLayout) => { kinds.current = layout.kinds; }, []);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  const onLayout = useCallback((layout: ObstacleLayout) => {
+    kinds.current = layout.kinds;
+    setLayoutVersion((version) => version + 1);
+  }, []);
 
-  const layers: BoardLayers = { city, quality, labels, grid, routes, risk, actors, parcels, reducedMotion };
+  const [coloring, setColoring] = useState<SearchColoring>("g");
+  const playback = useMemo(() => new SearchPlayback(), []);
+  const reach = useMemo(() => (search || compare ? costToReach(city) : null), [city, search, compare]);
+  const prepared = useMemo(() => {
+    if (!reach) return [];
+    return [search, compare].filter((trace) => !!trace).map((trace) => prepareTrace(city, trace, reach));
+  }, [city, search, compare, reach]);
+  useEffect(() => {
+    if (prepared.length) playback.load(prepared.map((trace) => trace.cells.length), !reducedMotion);
+    // reducedMotion only decides autoplay for a new trace; toggling it should not restart playback
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prepared, playback]);
+  useEffect(() => { (window as unknown as { __mapPlayback?: SearchPlayback }).__mapPlayback = playback; }, [playback]);
+  const comparing = prepared.length > 1;
+  const gap = 5;
+  const offsets = comparing ? [-(city.cols + gap) / 2, (city.cols + gap) / 2] : [0];
+
+  const layers: BoardLayers = { city, quality, labels, grid, routes, risk, actors, parcels, reducedMotion, detail: !comparing };
   const legend: LegendEntry[] = [
     ...(actors?.agent ? [{ label: "Agent vehicle", color: palette.agent, round: true }] : []),
     ...(actors?.vans?.length ? [{ label: "Fleet van", color: palette.agent, round: true }] : []),
@@ -125,10 +180,11 @@ export function CityMap({
 
   return (
     <div className={"cityMap " + (className ?? "")} ref={container}>
+      <LabelLayerContext.Provider value={labelLayer}>
       <Canvas
         className="cityCanvas"
         shadows={quality === "high"}
-        dpr={quality === "high" ? [1, 1.5] : 0.85}
+        dpr={quality === "high" ? Math.min(1.5, window.devicePixelRatio || 1) : 0.85}
         gl={{ antialias: quality === "high", powerPreference: "high-performance" }}
         camera={{ position: [0, 60, 40], fov: 32, near: 0.5, far: 600 }}
         onPointerMissed={() => store.set(null)}
@@ -138,10 +194,23 @@ export function CityMap({
         <color attach="background" args={[palette.background]} />
         <ClockDriver frozen={reducedMotion} />
         <FrameMeter onStats={setStats} />
-        <Lights city={city} quality={quality} span={0} />
-        <CityBoard layers={layers} board={0} offset={0} store={store} container={container} onLayout={onLayout} />
-        <CameraRig preset={preset} width={city.cols + 2} depth={city.rows + 2} reducedMotion={reducedMotion} resetKey={resetKey} />
+        <AdaptiveResolution max={quality === "high" ? Math.min(1.5, window.devicePixelRatio || 1) : 0.85} min={quality === "high" ? 0.7 : 0.6} />
+        <PlaybackDriver playback={playback} />
+        <ShadowBaker version={[layoutVersion, quality, offsets.length, city.instanceId, labels].join(":")} />
+        <Lights city={city} quality={quality} span={comparing ? city.cols + gap : 0} />
+        {offsets.map((offset, board) => (
+          <CityBoard key={board} layers={layers} board={board} offset={offset} store={store} container={container} onLayout={onLayout}>
+            {prepared[board] && <SearchLayer city={city} prepared={prepared[board]} coloring={coloring} playback={playback} board={board} reducedMotion={reducedMotion} />}
+            {comparing && prepared[board] && (
+              <MapLabel position={[boardCenter(city)[0], 0.6, boardCenter(city)[1] - city.rows / 2 - 1.6]} tone="board" text={prepared[board].trace.label} />
+            )}
+          </CityBoard>
+        ))}
+        <CameraRig preset={preset} width={comparing ? city.cols * 2 + gap + 2 : city.cols + 2} depth={city.rows + 3} reducedMotion={reducedMotion} resetKey={resetKey}
+          padTop={56} padBottom={prepared.length ? (comparing ? 150 : 140) : 40} />
       </Canvas>
+      </LabelLayerContext.Provider>
+      <div className="labelLayer" ref={labelLayer} aria-hidden />
 
       <div className="mapHud top">
         <div className="hudLeft">{hud}</div>
@@ -160,16 +229,23 @@ export function CityMap({
           </div>
         </div>
       </div>
-      <Legend city={city} extra={legend} risk={!!risk} search={null} />
+      <Legend city={city} extra={legend} risk={!!risk} search={prepared.length ? coloringNames[coloring] : null} />
+      {prepared.length > 0 && <PlaybackBar city={city} playback={playback} traces={prepared} coloring={coloring} onColoring={setColoring} />}
       <Tooltip store={store} context={{
         city, risk, describeCell,
         obstacleKind: (cell: Cell) => kinds.current.get(cell[0] * city.cols + cell[1]),
-        searchInfo: () => null,
+        searchInfo: (board: number, cell: Cell) => {
+          const trace = prepared[board];
+          const first = trace?.firstAt.get(cell[0] * city.cols + cell[1]);
+          if (!trace || first === undefined || first >= playback.shown(board)) return null;
+          return (comparing ? trace.trace.label + ": " : "") + "expanded #" + (first + 1) + " · " + (trace.layers[first] ?? 0)
+            + " delivered · g " + Math.round(trace.g[first] ?? 0);
+        },
       }} />
       <div className="mapHud bottom">
         <span />
         <div className="hudRight">
-          {stats && <span className="frameMeter mono" title="Mean frame time">{stats.frameMs.toFixed(1)} ms · {Math.round(stats.fps)} fps</span>}
+          {stats && <span className="frameMeter mono" title="Mean frame time">{stats.frameMs.toFixed(1)} ms · {Math.round(stats.fps)} fps · {stats.dpr.toFixed(2)}x</span>}
           {stamp && <span className="mapStamp">{stamp}</span>}
         </div>
       </div>

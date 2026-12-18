@@ -15,13 +15,16 @@ interface CameraRigProps {
   reducedMotion: boolean;
   /** Bumped by the host to re-frame the current preset. */
   resetKey: number;
+  /** Screen pixels covered by HUD at the top and bottom; the board is framed in the space between. */
+  padTop?: number;
+  padBottom?: number;
 }
 
 /**
  * Three camera presets on one perspective camera: a near-orthographic top view (very narrow field of
  * view from far away), a fixed isometric angle, and free orbit. Transitions ease unless motion is reduced.
  */
-export function CameraRig({ preset, width, depth, reducedMotion, resetKey }: CameraRigProps) {
+export function CameraRig({ preset, width, depth, reducedMotion, resetKey, padTop = 0, padBottom = 0 }: CameraRigProps) {
   const controls = useRef<CameraControls>(null);
   const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const size = useThree((state) => state.size);
@@ -33,9 +36,13 @@ export function CameraRig({ preset, width, depth, reducedMotion, resetKey }: Cam
     fov.current = presetFov[preset];
     const aspect = size.width / Math.max(1, size.height);
     const half = MathUtils.degToRad(presetFov[preset]) / 2;
-    const fitDepth = (depth * 1.06) / 2 / Math.tan(half);
-    const fitWidth = (width * 1.06) / 2 / (Math.tan(half) * aspect);
+    const usable = Math.max(0.35, 1 - (padTop + padBottom) / Math.max(1, size.height));
+    const fitDepth = (depth * 1.04) / 2 / Math.tan(half) / usable;
+    const fitWidth = (width * 1.04) / 2 / (Math.tan(half) * aspect);
     const distance = Math.max(fitDepth, fitWidth);
+    // move the look-at point so the board centre sits in the middle of the uncovered band
+    const worldPerPixel = (2 * distance * Math.tan(half)) / Math.max(1, size.height);
+    const shift = ((padBottom - padTop) / 2) * worldPerPixel;
     const animate = !reducedMotion;
     rig.minDistance = distance * 0.12;
     rig.maxDistance = distance * 2.2;
@@ -48,7 +55,7 @@ export function CameraRig({ preset, width, depth, reducedMotion, resetKey }: Cam
       rig.mouseButtons.left = ACTION.TRUCK;
       rig.mouseButtons.right = ACTION.TRUCK;
       rig.touches.one = ACTION.TOUCH_TRUCK;
-      void rig.setLookAt(0, distance, 0.0001, 0, 0, 0, animate);
+      void rig.setLookAt(0, distance, shift + 0.0001, 0, 0, shift, animate);
     } else if (preset === "iso") {
       const polar = MathUtils.degToRad(52);
       const azimuth = MathUtils.degToRad(35);
@@ -61,8 +68,8 @@ export function CameraRig({ preset, width, depth, reducedMotion, resetKey }: Cam
       rig.touches.one = ACTION.TOUCH_ROTATE;
       const d = distance * 0.92;
       void rig.setLookAt(
-        d * Math.sin(polar) * Math.sin(azimuth), d * Math.cos(polar), d * Math.sin(polar) * Math.cos(azimuth),
-        0, -0.3, 0, animate,
+        d * Math.sin(polar) * Math.sin(azimuth), d * Math.cos(polar), shift * 0.8 + d * Math.sin(polar) * Math.cos(azimuth),
+        0, -0.3, shift * 0.8, animate,
       );
     } else {
       rig.minPolarAngle = 0;
@@ -80,7 +87,7 @@ export function CameraRig({ preset, width, depth, reducedMotion, resetKey }: Cam
         0, 0, 2, animate,
       );
     }
-  }, [preset, width, depth, size.width, size.height, reducedMotion, resetKey]);
+  }, [preset, width, depth, size.width, size.height, reducedMotion, resetKey, padTop, padBottom]);
 
   useFrame((_, delta) => {
     const target = fov.current;
