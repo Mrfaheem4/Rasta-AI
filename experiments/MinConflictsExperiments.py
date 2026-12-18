@@ -24,57 +24,59 @@ def main():
     ]
     rows = []
     for label, inputs in (("generated stress day", parcels), ("feasible comparison fixture", fixture)):
-        model = FleetCsp(instance, inputs, rivalHome)
         for seed in range(5):
             result = schedule(
-                instance, inputs, limit=2_000, method="minConflicts", seed=seed, rivalHome=rivalHome
+                instance,
+                inputs,
+                limit=2_000,
+                method="minConflicts",
+                seed=seed,
+                rivalHome=rivalHome,
+                planner=planner,
             )
-            if result.schedule is not None:
-                assignment = {
-                    item.parcelId: (item.vehicle, item.slot) for item in result.schedule.assignments
-                }
-                assert len(assignment) == len(inputs)
-                assert all(
-                    model.consistent(parcelId, value, assignment) for parcelId, value in assignment.items()
-                )
+            model = FleetCsp(instance, inputs, rivalHome, planner=planner, late=result.late)
+            assignment = {item.parcelId: (item.vehicle, item.slot) for item in result.schedule.assignments}
+            assert len(assignment) + len(result.deferred) == len(inputs)
+            assert all(
+                model.consistent(parcelId, value, assignment) for parcelId, value in assignment.items()
+            )
             rows.append(
                 (
                     label,
                     seed,
                     len(inputs),
-                    statusFor(result),
+                    result.strictStatus,
                     result.slotBudget,
                     len(result.emptyDomains),
-                    result.conflicts,
+                    result.strictAssignmentsTried,
+                    result.strictRuntime,
+                    len(assignment),
+                    len(result.late),
+                    len(result.deferred),
                     result.steps,
                     result.assignmentsTried,
                     result.runtime,
                 )
             )
+        print(f"Completed min-conflicts runs for the {label}", flush=True)
     header = [
         "case",
         "seed",
         "parcels",
-        "status",
+        "strictStatus",
         "slotCost",
         "emptyDomains",
-        "conflicts",
+        "strictValueChanges",
+        "strictSeconds",
+        "planned",
+        "late",
+        "deferred",
         "steps",
         "valueChanges",
         "seconds",
     ]
     printTable("Min-conflicts stress experiments", header, rows)
     writeCsv("min_conflicts.csv", header, rows)
-
-
-def statusFor(result):
-    if result.schedule is not None:
-        return "feasible"
-    if result.emptyDomains:
-        return "empty domains"
-    if result.limitHit:
-        return "step limit"
-    return "unresolved conflicts"
 
 
 if __name__ == "__main__":

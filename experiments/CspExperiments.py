@@ -11,6 +11,7 @@ from experiments.Stamp import printTable, saveFigure, writeCsv
 from experiments.Stats import meanCi
 from fleet.FleetCsp import FleetCsp
 from fleet.Schedule import Parcel
+from fleet.Scheduler import schedule
 from world.Parcels import dailyParcels, generateParcels, stressParcels
 from world.Planner import Planner
 from world.Regions import regionOf
@@ -18,6 +19,8 @@ from world.Simulator import rivalStartFor
 from world.World import World
 
 methods = ("MRV + FC", "Min-conflicts")
+schedulerMethods = {"MRV + FC": "backtracking", "Min-conflicts": "minConflicts"}
+limits = {"MRV + FC": 50_000, "Min-conflicts": 2_000}
 
 
 class Trial(NamedTuple):
@@ -25,9 +28,14 @@ class Trial(NamedTuple):
     parcels: int
     seed: int
     method: str
-    status: str
+    strictStatus: str
     slotCost: int
     emptyDomains: int
+    strictTried: int
+    strictSeconds: float
+    planned: int
+    late: int
+    deferred: int
     assignmentsTried: int
     seconds: float
     setupSeconds: float
@@ -39,6 +47,42 @@ def parcelSet(instance, count, seed):
     if seed == 0 and count == instance.project.stressParcels:
         return stressParcels(instance)
     return generateParcels(instance, count, f"benchmark:{count}:{seed}", includeStops=True)
+
+
+def dayTrial(instance, parcels, rivalHome, seed, method, planner):
+    """Solve the on-time CSP and, if it has no solution, the late-deferral relaxation."""
+    result = schedule(
+        instance,
+        parcels,
+        limits[method],
+        method=schedulerMethods[method],
+        seed=seed,
+        rivalHome=rivalHome,
+        planner=planner,
+    )
+    model = FleetCsp(instance, parcels, rivalHome, planner=planner)
+    assignment = {item.parcelId: (item.vehicle, item.slot) for item in result.schedule.assignments}
+    late = FleetCsp(instance, parcels, rivalHome, planner=planner, late=result.late)
+    assert len(assignment) + len(result.deferred) == len(parcels)
+    assert all(late.consistent(parcelId, value, assignment) for parcelId, value in assignment.items())
+    assert result.strictStatus != "feasible" or not result.late
+    return Trial(
+        "generated day",
+        len(parcels),
+        seed,
+        method,
+        result.strictStatus,
+        model.slotBudget,
+        len(result.emptyDomains),
+        result.strictAssignmentsTried,
+        result.strictRuntime,
+        len(assignment),
+        len(result.late),
+        len(result.deferred),
+        result.assignmentsTried,
+        result.runtime,
+        0.0,
+    )
 
 
 def runTrial(model, case, seed, method, setupSeconds):
@@ -63,6 +107,7 @@ def runTrial(model, case, seed, method, setupSeconds):
         status = "limit"
     else:
         status = "unresolved" if method == "Min-conflicts" else "infeasible"
+    planned = len(model.parcels) if feasible else 0
     return Trial(
         case,
         len(model.parcels),
@@ -71,6 +116,11 @@ def runTrial(model, case, seed, method, setupSeconds):
         status,
         model.slotBudget,
         empty,
+        solved.assignmentsTried,
+        solved.runtime,
+        planned,
+        0,
+        0,
         solved.assignmentsTried,
         solved.runtime,
         setupSeconds,
@@ -108,18 +158,22 @@ def main(quick=False, instance=None):
     sizes = sorted({20, instance.project.parcelsPerDay, 80, instance.project.stressParcels})
     seedCount = 3 if quick else 10
     suffix = "_quick" if quick else ""
+    planner = Planner(world)
     trials, summary = [], []
     for count in sizes:
         for seed in range(seedCount):
-            start = perf_counter()
-            model = FleetCsp(instance, parcelSet(instance, count, seed), rivalHome)
-            setupSeconds = perf_counter() - start
-            trials.extend(runTrial(model, "generated day", seed, method, setupSeconds) for method in methods)
+            parcels = parcelSet(instance, count, seed)
+            for method in methods:
+                trials.append(dayTrial(instance, parcels, rivalHome, seed, method, planner))
+            print(f"Scheduled {count} parcels for seed {seed}", flush=True)
         for method in methods:
             rows = [row for row in trials if row.parcels == count and row.method == method]
             meanTried, triedCi = meanCi([row.assignmentsTried for row in rows])
             meanTime, timeCi = meanCi([row.seconds for row in rows])
-            setup = float(np.mean([row.setupSeconds for row in rows]))
+            strictTried, strictTriedCi = meanCi([row.strictTried for row in rows])
+            strictTime, strictTimeCi = meanCi([row.strictSeconds for row in rows])
+            meanLate, lateCi = meanCi([row.late for row in rows])
+            meanDeferred, deferredCi = meanCi([row.deferred for row in rows])
             summary.append(
                 (
                     count,
@@ -128,10 +182,18 @@ def main(quick=False, instance=None):
                     triedCi,
                     meanTime,
                     timeCi,
-                    setup,
-                    sum(row.status == "feasible" for row in rows),
-                    sum(row.status == "empty domains" for row in rows),
-                    sum(row.status == "limit" for row in rows),
+                    strictTried,
+                    strictTriedCi,
+                    strictTime,
+                    strictTimeCi,
+                    sum(row.strictStatus == "feasible" for row in rows),
+                    sum(row.strictStatus == "infeasible" for row in rows),
+                    sum(row.strictStatus in ("limit", "unresolved") for row in rows),
+                    meanLate,
+                    lateCi,
+                    meanDeferred,
+                    deferredCi,
+                    sum(row.emptyDomains for row in rows),
                     seedCount,
                 )
             )
@@ -143,10 +205,18 @@ def main(quick=False, instance=None):
         "triedCi95",
         "meanSeconds",
         "secondsCi95",
-        "meanSetupSeconds",
-        "feasible",
-        "emptyDomainRuns",
-        "limited",
+        "meanStrictTried",
+        "strictTriedCi95",
+        "meanStrictSeconds",
+        "strictSecondsCi95",
+        "strictFeasible",
+        "strictInfeasible",
+        "strictUnresolved",
+        "meanLate",
+        "lateCi95",
+        "meanDeferred",
+        "deferredCi95",
+        "emptyDomains",
         "seeds",
     ]
     official = {instance.project.parcelsPerDay, instance.project.stressParcels}

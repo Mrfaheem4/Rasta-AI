@@ -1,6 +1,6 @@
 from core.Instance import Instance
 from experiments.Stamp import printTable, writeCsv
-from fleet.FleetCsp import slotCost
+from fleet.FleetCsp import daySlotCost
 from fleet.RoundRobin import roundRobin
 from world.Disruptions import Disruptions
 from world.FleetSimulator import FleetDay
@@ -12,7 +12,7 @@ def main(quick=False, instance=None):
     parcels = dailyParcels(instance)
     if quick:
         parcels = parcels[:6]
-    budget = slotCost(instance, parcels)
+    budget = daySlotCost(instance)
     schedule = roundRobin(instance, parcels)
     rows, comparisons, events = [], [], []
     for seed in range(1 if quick else 3):
