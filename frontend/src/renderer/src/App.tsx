@@ -1,111 +1,140 @@
-import React, { useState } from "react";
-import { createRoot } from "react-dom/client";
-import { MapView } from "./MapView.jsx";
-import { StampBar } from "./StampBar.jsx";
-import { SchedulePanel } from "./panels/SchedulePanel.jsx";
-import { RiskPanel } from "./panels/RiskPanel.jsx";
-import { RivalPanel } from "./panels/RivalPanel.jsx";
-import { DispatcherPanel } from "./panels/DispatcherPanel.jsx";
-import "./dashboard.css";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+import type { BackendInfo } from "../../shared/Bridge";
+import { api, errorMessage } from "./api/Client";
+import type { Cell, Instance, Parcel, PlanResult, RescheduleProposal } from "./api/Types";
+import { ClockIcon, CoinIcon, LogoIcon, NodesIcon, PinIcon } from "./Icons";
+import { type MapReplay, MapView } from "./MapView";
+import { type DrawnRoute, DispatcherPanel } from "./panels/DispatcherPanel";
+import { RiskPanel, type RiskView } from "./panels/RiskPanel";
+import { RivalPanel } from "./panels/RivalPanel";
+import { RoutePanel } from "./panels/RoutePanel";
+import { SchedulePanel } from "./panels/SchedulePanel";
+import { type Screen, Sidebar } from "./Sidebar";
+import { StampBar } from "./StampBar";
+import { CardHead, Loading, RetryNotice, number } from "./Ui";
 
-const panels = { Schedule: SchedulePanel, Risk: RiskPanel, Rival: RivalPanel, Dispatcher: DispatcherPanel };
+const healthPollMs = 10_000;
 
-async function request(path, body, signal) {
-  const response = await fetch("/api" + path, body === undefined ? { signal } : {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new Error(typeof payload?.detail === "string" ? payload.detail : "The API returned HTTP " + response.status + ".");
-  }
-  return response.json();
+function Chip({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
+  return <span className="chip">{icon}<span className="muted">{label}</span><strong>{value}</strong></span>;
 }
 
-function App() {
-  const [instance, setInstance] = useState(null);
-  const [plan, setPlan] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [planning, setPlanning] = useState(false);
+export function App() {
+  const [instance, setInstance] = useState<Instance | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [planError, setPlanError] = useState("");
-  const [panel, setPanel] = useState("Schedule");
-  const Panel = panels[panel];
-  const [riskView, setRiskView] = useState({});
-  const [replay, setReplay] = useState(null);
-  const [proposal, setProposal] = useState(null);
-  const activeRisk = panel === "Risk" ? riskView : {};
-  const visiblePlan = panel === "Risk" ? activeRisk.route : plan;
-  const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
+  const [backend, setBackend] = useState<BackendInfo | null>(null);
+  const [online, setOnline] = useState(true);
+  const [screen, setScreen] = useState<Screen>("routes");
+  const [plan, setPlan] = useState<PlanResult | null>(null);
+  const [showExpanded, setShowExpanded] = useState(false);
+  const [riskView, setRiskView] = useState<RiskView>({});
+  const [replay, setReplay] = useState<MapReplay | null>(null);
+  const [dispatchRoute, setDispatchRoute] = useState<DrawnRoute | null>(null);
+  const [proposal, setProposal] = useState<RescheduleProposal | null>(null);
+  const [scheduleParcels, setScheduleParcels] = useState<Parcel[] | undefined>(undefined);
 
-  async function loadInstance() {
-    setLoading(true);
+  const loadInstance = useCallback(async () => {
     setLoadError("");
     try {
-      setInstance(await request("/instance"));
-    } catch {
-      setLoadError("Could not load the grid. Check that the API is running.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  React.useEffect(() => { void loadInstance(); }, []);
-
-  async function planRoute() {
-    setPlanning(true);
-    setPlanError("");
-    try {
-      setPlan(await request("/plan", { algorithm: "astar" }));
+      setInstance(await api.instance());
     } catch (error) {
-      setPlanError("Could not calculate the route. " + error.message);
-    } finally {
-      setPlanning(false);
+      setLoadError("Could not load the delivery grid. " + errorMessage(error));
     }
+  }, []);
+
+  useEffect(() => {
+    void loadInstance();
+    void window.rasta.backendInfo().then(setBackend);
+    const timer = setInterval(() => {
+      api.health().then(() => setOnline(true), () => setOnline(false));
+    }, healthPollMs);
+    return () => clearInterval(timer);
+  }, [loadInstance]);
+
+  function changeScreen(next: Screen) {
+    if (next === screen) return;
+    setRiskView({});
+    setReplay(null);
+    setScreen(next);
   }
+
+  function openProposal(result: RescheduleProposal) {
+    setProposal(result);
+    changeScreen("schedule");
+  }
+
+  if (!instance) {
+    return (
+      <div className="shell">
+        <div className="fullState">
+          <section className="floatCard">
+            <CardHead icon={<LogoIcon size={22} />} title="Delivery control tower">Loading the delivery grid</CardHead>
+            {loadError ? <RetryNotice message={loadError} onRetry={() => void loadInstance()} /> : <Loading label="Loading the delivery grid" />}
+          </section>
+        </div>
+        <StampBar />
+      </div>
+    );
+  }
+
+  let routes: Cell[][] = [];
+  let routeLabel: string | undefined;
+  let chips: ReactNode = null;
+  if (screen === "routes" && plan?.found) {
+    routes = [plan.path];
+    routeLabel = "Planned route";
+    chips = <>
+      <Chip icon={<CoinIcon size={14} />} label="Cost" value={number.format(plan.cost ?? 0)} />
+      <Chip icon={<NodesIcon size={14} />} label="Expanded" value={plan.nodesExpanded.toLocaleString()} />
+      <Chip icon={<ClockIcon size={14} />} label="Runtime" value={number.format(plan.runtime * 1000) + " ms"} />
+    </>;
+  } else if (screen === "risk" && riskView.route) {
+    routes = [riskView.route.path];
+    routeLabel = riskView.routeLabel;
+    chips = <>
+      <Chip icon={<CoinIcon size={14} />} label="Base cost" value={number.format(riskView.route.baseCost)} />
+      <Chip icon={<CoinIcon size={14} />} label="Risk-adjusted" value={number.format(riskView.route.riskAdjustedCost)} />
+      <Chip icon={<NodesIcon size={14} />} label="Expanded" value={riskView.route.nodesExpanded.toLocaleString()} />
+    </>;
+  } else if (screen === "dispatcher" && dispatchRoute) {
+    routes = [dispatchRoute.path];
+    routeLabel = "Dispatcher route";
+    chips = <>
+      {dispatchRoute.cost !== undefined && <Chip icon={<CoinIcon size={14} />} label="Cost" value={number.format(dispatchRoute.cost)} />}
+      {dispatchRoute.nodesExpanded !== undefined && <Chip icon={<NodesIcon size={14} />} label="Expanded" value={dispatchRoute.nodesExpanded.toLocaleString()} />}
+    </>;
+  } else if (screen === "fleet" && replay) {
+    chips = "vans" in replay
+      ? <Chip icon={<ClockIcon size={14} />} label={"Slot " + replay.slot} value={"Turn " + replay.turn} />
+      : <Chip icon={<PinIcon size={14} />} label="Turn" value={replay.step} />;
+  }
+
+  const meta: Record<Screen, [string, string]> = {
+    routes: plan?.found ? ["Cost " + number.format(plan.cost ?? 0), "route ready"] : ["Ready", instance.stops.length + " stops"],
+    schedule: proposal ? ["Repair", "proposal open"] : ["CSP", instance.horizonSlots + " slots"],
+    risk: screen === "risk" && riskView.grid ? ["Live", "heat map"] : ["Bayes net", "delay map"],
+    fleet: replay ? ["Playing", "replay"] : ["Rival", "replay"],
+    dispatcher: dispatchRoute ? ["Route", "drawn"] : ["Direct", "tools"],
+  };
 
   return (
-    <>
-      <StampBar stamp={instance?.stamp} />
-      <main>
-        <header className="pageHeader">
-          <div><p className="brand">RASTA AI</p><h1>Delivery Control Tower</h1></div>
-          {instance && <div className="instance">Instance <strong>{instance.instanceId}</strong></div>}
-        </header>
-        {loading && <p role="status">Loading the delivery grid…</p>}
-        {loadError && <div role="alert">{loadError} <button onClick={loadInstance}>Retry</button></div>}
-        {instance && <div className="dashboard">
-          <section className="card mapCard" aria-labelledby="map-title">
-            <div className="cardHeader"><div><h2 id="map-title">Delivery grid</h2>
-              <span className="muted">{instance.rows} × {instance.cols} cells · {instance.stops.length} stops</span>
-            </div>{panel !== "Risk" && panel !== "Rival" && <button className="planButton" disabled={planning} onClick={planRoute}>
-              {planning ? "Planning…" : "Plan A* route"}
-            </button>}</div>
-            {instance.demoNote && <p className="muted">{instance.demoNote}</p>}
-            <MapView instance={instance} routes={visiblePath && panel !== "Rival" ? [visiblePath] : []} replay={panel === "Rival" ? replay : undefined} risk={activeRisk.grid} routeLabel={activeRisk.routeLabel} />
-            {panel !== "Rival" && <div className="metrics" role="status">
-              <div><span>Route cost</span><strong>{visiblePath ? (visiblePlan.baseCost ?? visiblePlan.cost) : "—"}</strong></div>
-              <div><span>Nodes expanded</span><strong>{visiblePlan?.nodesExpanded ?? "—"}</strong></div>
-            </div>}
-            {panel !== "Risk" && panel !== "Rival" && plan && !plan.found && <p role="status">No route could reach all stops.</p>}
-            {panel !== "Risk" && panel !== "Rival" && planError && <p role="alert">{planError}</p>}
-          </section>
-          <aside className="card operations">
-            <h2>Operations</h2>
-            <nav aria-label="Operations panels">
-              {Object.keys(panels).map((name) => <button key={name} type="button"
-                aria-pressed={panel === name} onClick={() => { if (panel !== name) { setRiskView({}); setReplay(null); setPanel(name); } }}>{name}</button>)}
-            </nav>
-            <Panel instance={instance} onView={setRiskView} onReplay={setReplay} onPlan={setPlan}
-              proposal={proposal} clearProposal={() => setProposal(null)}
-              onSchedule={(result) => { setProposal(result); setPanel("Schedule"); }} request={request} />
-          </aside>
-        </div>}
+    <div className="shell">
+      <Sidebar screen={screen} onScreen={changeScreen} meta={meta} backend={backend} online={online} instanceLabel={instance.instanceId} />
+      <main className="stage">
+        <MapView instance={instance} routes={routes} routeLabel={routeLabel} chips={chips}
+          risk={screen === "risk" ? riskView.grid : undefined}
+          expanded={screen === "routes" && showExpanded && plan ? plan.expanded : undefined}
+          parcels={screen === "schedule" ? scheduleParcels : undefined}
+          replay={screen === "fleet" ? replay ?? undefined : undefined} />
+        <section key={screen} className="floatCard" aria-label="Screen controls">
+          {screen === "routes" && <RoutePanel instance={instance} plan={plan} onPlan={setPlan} showExpanded={showExpanded} onShowExpanded={setShowExpanded} />}
+          {screen === "schedule" && <SchedulePanel proposal={proposal} clearProposal={() => setProposal(null)} onParcels={setScheduleParcels} />}
+          {screen === "risk" && <RiskPanel instance={instance} onView={setRiskView} />}
+          {screen === "fleet" && <RivalPanel onReplay={setReplay} />}
+          {screen === "dispatcher" && <DispatcherPanel onRoute={setDispatchRoute} onSchedule={openProposal} />}
+        </section>
       </main>
-    </>
+      <StampBar stamp={instance.stamp} />
+    </div>
   );
 }
-
-createRoot(document.getElementById("root")).render(<App />);

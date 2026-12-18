@@ -1,10 +1,13 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { api, errorMessage, isAbort } from "../api/Client";
+import type { DayMetrics, DayMode, FleetEvent, FleetFrame, RivalPolicy, SimFrame } from "../api/Types";
+import { PauseIcon, PlayIcon, ReplayIcon, StepIcon, TruckIcon } from "../Icons";
+import type { MapReplay } from "../MapView";
+import { CardHead, MetaLine, Notice, Stat, number, percent } from "../Ui";
 
-const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+type Episode = { kind: "fleet"; frames: FleetFrame[]; metrics: DayMetrics } | { kind: "single"; frames: SimFrame[]; outcome: SimFrame["outcome"] };
 
-function fleetEventLabel(event) {
-  const vehicle = event.vehicle === undefined ? "" : "V" + event.vehicle;
+export function fleetEventLabel(event: FleetEvent): string {
   switch (event.type) {
     case "disruption": return {
       rush_parcel: event.target + " rush parcels arrived",
@@ -13,77 +16,93 @@ function fleetEventLabel(event) {
     }[event.kind] ?? event.kind;
     case "reschedule": return event.reassigned + " reassigned · " + event.deferred.length + " deferred";
     case "slotStart": return "Slot started";
-    case "loaded": return vehicle + " loaded " + event.parcels.map((id) => "P" + id).join(", ");
-    case "delivered": return vehicle + " delivered P" + event.parcel;
-    case "theft": return "Rival stole P" + event.parcel + " from " + vehicle;
-    case "blocked": return "Rival blocked " + vehicle;
-    case "slip": return vehicle + " slipped (" + event.action + ")";
-    case "replan": return vehicle + " replanned";
-    default: return event.type;
+    case "loaded": return "V" + event.vehicle + " loaded " + event.parcels.map((id) => "P" + id).join(", ");
+    case "delivered": return "V" + event.vehicle + " delivered P" + event.parcel;
+    case "theft": return "Rival stole P" + event.parcel + " from V" + event.vehicle;
+    case "blocked": return "Rival blocked V" + event.vehicle;
+    case "slip": return "V" + event.vehicle + " slipped (" + event.action + ")";
+    case "replan": return "V" + event.vehicle + " replanned";
   }
 }
 
-function FleetDetails({ frame, metrics }) {
+const eventColor: Partial<Record<FleetEvent["type"], string>> = {
+  delivered: "var(--accent)", theft: "var(--rose)", blocked: "var(--rose)", disruption: "var(--peach)",
+  reschedule: "var(--peach)", slip: "var(--sky)", replan: "var(--lavender)",
+};
+
+function FleetDetails({ frame, metrics }: { frame: FleetFrame; metrics: DayMetrics }) {
   return <>
-    <h4 className="replayHeading">Day totals</h4>
-    <dl className="replayStats">
-      <div><dt>On time</dt><dd>{percent.format(metrics.onTimeRate)}</dd></div>
-      <div><dt>Delivered</dt><dd>{metrics.delivered} / {metrics.parcels}</dd></div>
-      <div><dt>Route cost</dt><dd>{number.format(metrics.totalCost)}</dd></div>
-      <div><dt>Thefts</dt><dd>{metrics.thefts}</dd></div>
-      <div><dt>Rival blocks</dt><dd>{metrics.rivalBlocks}</dd></div>
-      <div><dt>Replans</dt><dd>{metrics.replans}</dd></div>
-      {metrics.deferred > 0 && <div><dt>Deferred</dt><dd>{metrics.deferred}</dd></div>}
-    </dl>
-    <h4 className="replayHeading">Events on this frame</h4>
-    {frame.events.length > 0 ? <ul className="fleetEvents">
-      {frame.events.map((event, index) => <li key={index}>{fleetEventLabel(event)}</li>)}
-    </ul> : <p className="muted">No events on this frame.</p>}
+    <div className="section">
+      <div className="sectionTitle"><h3>Day totals</h3><span>{metrics.parcels} parcels</span></div>
+      <dl className="statGrid">
+        <Stat label="On time">{percent.format(metrics.onTimeRate)}</Stat>
+        <Stat label="Delivered">{metrics.delivered} / {metrics.parcels}</Stat>
+        <Stat label="Route cost">{number.format(metrics.totalCost)}</Stat>
+        <Stat label="Thefts">{metrics.thefts}</Stat>
+        <Stat label="Rival blocks">{metrics.rivalBlocks}</Stat>
+        <Stat label="Replans">{metrics.replans}</Stat>
+        <Stat label="Slips">{metrics.slips}</Stat>
+        <Stat label="Late">{metrics.late}</Stat>
+        <Stat label="Deferred">{metrics.deferred}</Stat>
+      </dl>
+    </div>
+    <div className="section">
+      <div className="sectionTitle"><h3>Events this frame</h3><span>{frame.events.length}</span></div>
+      {frame.events.length > 0 ? <ul className="eventList">
+        {frame.events.map((event, index) => (
+          <li key={index}><span className="swatch round" style={{ backgroundColor: eventColor[event.type] ?? "var(--textFaint)" }} />{fleetEventLabel(event)}</li>
+        ))}
+      </ul> : <p className="hint">No events on this frame.</p>}
+    </div>
   </>;
 }
 
-function SingleVehicleDetails({ frame, frames, index }) {
+function SingleDetails({ frames, index }: { frames: SimFrame[]; index: number }) {
+  const frame = frames[index];
+  if (!frame) return null;
   const played = frames.slice(0, index + 1);
+  const status = [frame.action, frame.slipped && "slip", frame.theft && "theft", frame.done && frame.outcome].filter(Boolean).join(" · ");
   return <>
-    <dl className="replayStats">
-      <div><dt>Cost</dt><dd>{frame.cost}</dd></div>
-      <div><dt>Slips</dt><dd>{played.filter((item) => item.slipped).length}</dd></div>
-      <div><dt>Thefts</dt><dd>{played.filter((item) => item.theft).length}</dd></div>
+    <dl className="statRow">
+      <Stat label="Cost">{number.format(frame.cost)}</Stat>
+      <Stat label="Slips">{played.filter((item) => item.slipped).length}</Stat>
+      <Stat label="Thefts">{played.filter((item) => item.theft).length}</Stat>
+      <Stat label="Mode">{frame.mode}</Stat>
     </dl>
-    <p>{[frame.action, frame.slipped && "Slip", frame.theft && "Theft", frame.done && frame.outcome]
-      .filter(Boolean).join(" · ") || "Ready to play."}</p>
+    <p className="body">{status ? "Turn " + frame.step + ": " + status : "Ready to play."}</p>
   </>;
 }
 
-export function RivalPanel({ onReplay, request }) {
-  const [episode, setEpisode] = useState(null);
-  const [source, setSource] = useState("fleet");
+export function RivalPanel({ onReplay }: { onReplay: (frame: MapReplay | null) => void }) {
+  const [episode, setEpisode] = useState<Episode | null>(null);
+  const [source, setSource] = useState<"fleet" | "single">("fleet");
   const [disrupted, setDisrupted] = useState(false);
-  const [scheduler, setScheduler] = useState("roundRobin");
-  const [rival, setRival] = useState("blocker");
+  const [scheduler, setScheduler] = useState<DayMode>("roundRobin");
+  const [rival, setRival] = useState<RivalPolicy>("blocker");
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const activeRequest = useRef(null);
+  const activeRequest = useRef<AbortController | null>(null);
   const fleet = source === "fleet";
-  const frames = episode?.frames ?? [];
+  const frames: MapReplay[] = episode?.frames ?? [];
   const last = Math.max(0, frames.length - 1);
   const frame = frames[index];
-  const disruptionFrames = fleet && disrupted
-    ? frames.flatMap((item, frameIndex) => item.events
+  const disruptionFrames = episode?.kind === "fleet" && disrupted
+    ? episode.frames.flatMap((item, frameIndex) => item.events
       .filter((event) => event.type === "disruption")
       .map((event) => ({ frameIndex, slot: item.slot, event })))
     : [];
   const running = playing && index < last;
-  const positionLabel = fleet && frame
-    ? "Slot " + frame.slot + " · Turn " + frame.turn + " · Frame " + (index + 1) + " of " + frames.length
-    : "Turn " + (frame?.step ?? 0) + " of " + last;
+  const fleetFrame = episode?.kind === "fleet" ? episode.frames[index] : undefined;
+  const positionLabel = fleetFrame
+    ? "Slot " + fleetFrame.slot + " · Turn " + fleetFrame.turn
+    : "Turn " + index + " of " + last;
 
   useEffect(() => () => activeRequest.current?.abort(), []);
-  useEffect(() => { onReplay(frame); }, [frame, onReplay]);
+  useEffect(() => { onReplay(frame ?? null); }, [frame, onReplay]);
 
   useEffect(() => {
     if (!running) return;
@@ -108,106 +127,99 @@ export function RivalPanel({ onReplay, request }) {
     setLoading(true);
     try {
       if (!fleet) {
-        const result = await request("/sim/run", { rival, seed: 0, maxSteps: 60 }, controller.signal);
-        if (!controller.signal.aborted) setEpisode(result);
+        const result = await api.simRun({ rival, seed: 0, maxSteps: 60 }, controller.signal);
+        setEpisode({ kind: "single", frames: result.frames, outcome: result.outcome });
         return;
       }
-
-      const result = await request("/day?mode=" + scheduler + "&seed=0&disrupted=" + disrupted, undefined, controller.signal);
-      if (controller.signal.aborted) return;
+      const result = await api.day(scheduler, 0, disrupted, controller.signal);
       if (result.status === "completed") {
-        setEpisode({ frames: result.log, metrics: result.metrics });
+        setEpisode({ kind: "fleet", frames: result.log, metrics: result.metrics });
       } else if (result.status === "limit") {
         setNotice("The scheduler reached its search limit before finding a valid day.");
       } else {
         const count = result.emptyDomains.length;
-        setNotice(count ? "No fleet-day replay is available. " + count + " parcels have no legal assignment."
+        setNotice(count ? "No fleet-day replay is available. " + count + " parcels have no legal assignment under the strict CSP budget. Try the round-robin baseline."
           : "No fleet-day replay is available under the current scheduling constraints.");
       }
     } catch (problem) {
-      if (!controller.signal.aborted) setError(problem.message);
+      if (!isAbort(problem)) setError(errorMessage(problem));
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }
 
-  return (
-    <section className="panel riskPanel">
-      <h3>Rival replay</h3>
-      <label className="riskField">
-        Replay source
-        <select value={source} onChange={(event) => { resetReplay(); setSource(event.target.value); }}>
-          <option value="fleet">Fleet day</option>
-          <option value="single">Single vehicle</option>
-        </select>
-      </label>
-      {fleet ? <label className="riskField">
-        Dispatch method
-        <select value={scheduler} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setScheduler(event.target.value);
-        }}>
-          <option value="roundRobin">Round-robin baseline</option>
-          <option value="csp">CSP schedule</option>
-        </select>
-      </label> : <label className="riskField">
-        Rival policy
-        <select value={rival} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setRival(event.target.value);
-        }}>
-          <option value="blocker">Blocker</option>
+  const headItems = episode?.kind === "fleet"
+    ? ["Replay loaded", episode.frames.length + " frames", disrupted ? "Disrupted day" : "Normal day"]
+    : episode ? ["Replay loaded", episode.frames.length + " turns", "Outcome " + (episode.outcome ?? "open")]
+    : [fleet ? "Five vans, one rival" : "One vehicle, one rival", "Seed 0"];
+
+  return <>
+    <CardHead icon={<TruckIcon size={22} />} title="Fleet day">
+      <MetaLine live={Boolean(episode)} items={headItems} />
+    </CardHead>
+
+    <div className="section">
+      <div className="segmented" role="group" aria-label="Replay source">
+        <button type="button" className="pill" aria-pressed={fleet} onClick={() => { resetReplay(); setSource("fleet"); }}>Fleet day</button>
+        <button type="button" className="pill" aria-pressed={!fleet} onClick={() => { resetReplay(); setSource("single"); }}>Single vehicle</button>
+      </div>
+      {fleet ? <div className="fieldRow">
+        <label className="field"><span>Dispatch method</span>
+          <select className="select" value={scheduler} disabled={loading} onChange={(event) => { resetReplay(); setScheduler(event.target.value as DayMode); }}>
+            <option value="roundRobin">Round-robin</option>
+            <option value="csp">CSP solver</option>
+          </select>
+        </label>
+        <label className="field"><span>Day scenario</span>
+          <select className="select" value={disrupted ? "disrupted" : "normal"} disabled={loading}
+            onChange={(event) => { resetReplay(); setDisrupted(event.target.value === "disrupted"); }}>
+            <option value="normal">Normal day</option>
+            <option value="disrupted">Disrupted day</option>
+          </select>
+        </label>
+      </div> : <label className="field"><span>Rival policy</span>
+        <select className="select" value={rival} disabled={loading} onChange={(event) => { resetReplay(); setRival(event.target.value as RivalPolicy); }}>
+          <option value="blocker">Blocker (minimax)</option>
           <option value="passive">Passive</option>
         </select>
       </label>}
-      {fleet && <label className="riskField">
-        Day scenario
-        <select value={disrupted ? "disrupted" : "normal"} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setDisrupted(event.target.value === "disrupted");
-        }}>
-          <option value="normal">Normal day</option>
-          <option value="disrupted">Disrupted day</option>
-        </select>
-      </label>}
-      <button type="button" disabled={loading} onClick={loadEpisode}>
+      <button type="button" className="button primary" disabled={loading} onClick={() => void loadEpisode()}>
         {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
       </button>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {frame && <>
-        <div className="routeChoices" aria-label="Playback controls" role="group">
-          <button type="button" onClick={() => {
+      {error && <Notice tone="error">{error}</Notice>}
+      {notice && <Notice tone="warn">{notice}</Notice>}
+    </div>
+
+    {frame && episode && <>
+      <hr className="divider" />
+      <div className="section">
+        <div className="sectionTitle"><h3>Playback</h3><span>{positionLabel}</span></div>
+        <div className="transport">
+          <button type="button" className="pill iconButton" aria-label={running ? "Pause" : index === last ? "Replay" : "Play"} onClick={() => {
             if (index === last) setIndex(0);
             setPlaying(!running);
-          }}>{running ? "Pause" : index === last ? "Replay" : "Play"}</button>
-          <button type="button" disabled={index === last} onClick={() => {
-            setPlaying(false);
-            setIndex(index + 1);
-          }}>Step</button>
+          }}>{running ? <PauseIcon size={16} /> : index === last ? <ReplayIcon size={16} /> : <PlayIcon size={16} />}</button>
+          <button type="button" className="pill iconButton" aria-label="Step" disabled={index === last} onClick={() => { setPlaying(false); setIndex(index + 1); }}>
+            <StepIcon size={16} />
+          </button>
+          <div className="segmented" role="group" aria-label="Playback speed">
+            {[1, 2, 4].map((value) => (
+              <button key={value} type="button" className="pill" aria-pressed={speed === value} onClick={() => setSpeed(value)}>{value}×</button>
+            ))}
+          </div>
         </div>
-        <label className="riskField">Playback speed
-          <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-            <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
-          </select>
+        <label className="field"><span>Frame <strong>{index + 1} / {frames.length}</strong></span>
+          <input className="range" type="range" min={0} max={last} value={index} onChange={(event) => { setPlaying(false); setIndex(Number(event.target.value)); }} />
         </label>
-        <label className="riskField">{positionLabel}
-          <input type="range" min="0" max={last} value={index} onChange={(event) => {
-            setPlaying(false);
-            setIndex(Number(event.target.value));
-          }} />
-        </label>
-        {disruptionFrames.length > 0 && <nav aria-label="Disruption timeline">
+        {disruptionFrames.length > 0 && <nav className="timeline" aria-label="Disruption timeline">
           {disruptionFrames.map(({ frameIndex, slot, event }) => (
-            <button key={frameIndex} type="button" onClick={() => {
-              setPlaying(false);
-              setIndex(frameIndex);
-            }}>Slot {slot} · {fleetEventLabel(event)}</button>
+            <button key={frameIndex} type="button" className="pill" aria-pressed={index === frameIndex}
+              onClick={() => { setPlaying(false); setIndex(frameIndex); }}>Slot {slot} · {fleetEventLabel(event)}</button>
           ))}
         </nav>}
-        {fleet ? <FleetDetails frame={frame} metrics={episode.metrics} />
-          : <SingleVehicleDetails frame={frame} frames={frames} index={index} />}
-      </>}
-    </section>
-  );
+      </div>
+      {episode.kind === "fleet" && fleetFrame ? <FleetDetails frame={fleetFrame} metrics={episode.metrics} />
+        : episode.kind === "single" ? <SingleDetails frames={episode.frames} index={index} /> : null}
+    </>}
+  </>;
 }

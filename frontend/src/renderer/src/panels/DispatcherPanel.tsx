@@ -1,120 +1,174 @@
-import React, { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { api, errorMessage, isAbort, isRescheduleProposal, isRouteResult } from "../api/Client";
+import type { Cell, DispatchEnvelope, DispatchSample, RescheduleProposal, ToolAction } from "../api/Types";
+import { ChatIcon, SparkIcon } from "../Icons";
+import { CardHead, MetaLine, Notice } from "../Ui";
 
-function Turn({ entry, busy, confirm, onPlan, onSchedule }) {
+interface HistoryEntry {
+  id: number;
+  text: string;
+  response: DispatchEnvelope;
+}
+
+export interface DrawnRoute {
+  path: Cell[];
+  cost?: number | undefined;
+  nodesExpanded?: number | undefined;
+}
+
+const statusTone: Record<DispatchEnvelope["status"], ["ok" | "bad" | "warn" | "info", string]> = {
+  completed: ["ok", "Accepted"],
+  answered: ["ok", "Answered"],
+  pending: ["warn", "Needs approval"],
+  rejected: ["bad", "Rejected"],
+  toolError: ["bad", "Tool error"],
+  modelUnavailable: ["warn", "Model unavailable"],
+  expired: ["warn", "Expired"],
+};
+
+function Turn({ entry, busy, confirm, onRoute, onSchedule }: {
+  entry: HistoryEntry;
+  busy: boolean;
+  confirm: (entry: HistoryEntry) => void;
+  onRoute: (route: DrawnRoute) => void;
+  onSchedule: (proposal: RescheduleProposal) => void;
+}) {
   const { response } = entry;
+  const [tone, label] = statusTone[response.status];
+  const result = response.result;
   return (
-    <article className="dispatchTurn">
-      <p><strong>Request</strong> {entry.text}</p>
-      {response.toolCall && <pre>{JSON.stringify(response.toolCall, null, 2)}</pre>}
-      {response.validation.ok !== null && (
-        <p className={response.validation.ok ? "validationAccepted" : "validationRejected"}>
-          {response.validation.ok ? "Accepted" : "Rejected"}
-        </p>
+    <article className="turn">
+      <div className="turnHead">
+        <p>{entry.text}</p>
+        <span className="badge" data-tone={tone}>{label}</span>
+      </div>
+      {response.toolCall && <pre className="code">{JSON.stringify(response.toolCall, null, 2)}</pre>}
+      {response.validation.reason && <p className="body">{response.validation.reason}</p>}
+      {response.needsConfirm && (
+        <button type="button" className="button primary" disabled={busy} onClick={() => confirm(entry)}>Confirm repair proposal</button>
       )}
-      {response.validation.reason && <p>{response.validation.reason}</p>}
-      {response.needsConfirm && <button type="button" disabled={busy} onClick={() => confirm(entry)}>
-        Confirm repair proposal
-      </button>}
-      {response.result && <>
-        <details><summary>Tool result</summary>
-          <pre>{JSON.stringify(response.result, (key, value) => key === "path" ? undefined : value, 2)}</pre>
+      {result && <>
+        <details>
+          <summary>Tool result</summary>
+          <pre className="code">{JSON.stringify(result, (key, value: unknown) => (key === "path" || key === "parcels" ? undefined : value), 2)}</pre>
         </details>
-        {response.result.path && <button type="button" onClick={() => onPlan(response.result)}>Draw route</button>}
-        {response.toolCall?.tool === "reschedule" && response.result.status === "proposed" &&
-          <button type="button" onClick={() => onSchedule(response.result)}>View schedule proposal</button>}
+        <div className="buttonRow">
+          {isRouteResult(result) && (
+            <button type="button" className="button" onClick={() => onRoute({
+              path: result.path,
+              cost: typeof result.cost === "number" ? result.cost : undefined,
+              nodesExpanded: typeof result.nodesExpanded === "number" ? result.nodesExpanded : undefined,
+            })}>Draw route on map</button>
+          )}
+          {response.toolCall?.tool === "reschedule" && isRescheduleProposal(result) && (
+            <button type="button" className="button" onClick={() => onSchedule(result)}>Open schedule proposal</button>
+          )}
+        </div>
       </>}
     </article>
   );
 }
 
-export function DispatcherPanel({ request, onPlan, onSchedule }) {
+export function DispatcherPanel({ onRoute, onSchedule }: {
+  onRoute: (route: DrawnRoute) => void;
+  onSchedule: (proposal: RescheduleProposal) => void;
+}) {
   const [text, setText] = useState("");
   const [direct, setDirect] = useState(true);
   const [action, setAction] = useState('{"tool":"plan_route","args":{}}');
-  const [samples, setSamples] = useState([]);
-  const [history, setHistory] = useState([]);
+  const [samples, setSamples] = useState<DispatchSample[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    request("/dispatch/options", undefined, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setSamples(data.samples); })
-      .catch((problem) => { if (!controller.signal.aborted) setError(problem.message); });
+    api.dispatchOptions(controller.signal)
+      .then((data) => setSamples(data.samples))
+      .catch((problem: unknown) => { if (!isAbort(problem)) setError(errorMessage(problem)); });
     return () => controller.abort();
-  }, [request]);
+  }, []);
 
-  async function send(event) {
+  async function send(event: FormEvent) {
     event.preventDefault();
     setError("");
-    const body = { text: text.trim() };
+    let body: { text: string; directAction?: ToolAction } = { text: text.trim() };
     if (direct) {
+      let parsed: unknown;
       try {
-        body.directAction = JSON.parse(action);
-        if (!body.directAction || Array.isArray(body.directAction) || typeof body.directAction !== "object") {
-          throw new Error("object required");
-        }
+        parsed = JSON.parse(action);
       } catch {
+        parsed = null;
+      }
+      if (!parsed || Array.isArray(parsed) || typeof parsed !== "object") {
         setError("Enter a JSON object with tool and args.");
         return;
       }
-      if (!body.text) body.text = "Run " + (body.directAction.tool ?? "direct tool");
+      const directAction = parsed as ToolAction;
+      body = { text: body.text || "Run " + (directAction.tool ?? "direct tool"), directAction };
     }
     setBusy(true);
     try {
-      const response = await request("/dispatch", body);
+      const response = await api.dispatch(body);
       setHistory((previous) => [{ id: previous.length, text: body.text, response }, ...previous]);
     } catch (problem) {
-      setError(problem.message);
+      setError(errorMessage(problem));
     } finally {
       setBusy(false);
     }
   }
 
-  async function confirm(entry) {
+  async function confirm(entry: HistoryEntry) {
+    if (!entry.response.token) return;
     setBusy(true);
     setError("");
     try {
-      const response = await request("/dispatch/confirm", { token: entry.response.token });
-      setHistory((previous) => previous.map((turn) => turn.id === entry.id ? { ...turn, response } : turn));
+      const response = await api.confirm({ token: entry.response.token });
+      setHistory((previous) => previous.map((turn) => (turn.id === entry.id ? { ...turn, response } : turn)));
     } catch (problem) {
-      setError(problem.message);
+      setError(errorMessage(problem));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <section className="panel riskPanel">
-      <h3>Dispatcher</h3>
-      <div className="routeChoices" role="group" aria-label="Sample requests">
-        {samples.map((sample) => <button key={sample.id} type="button" disabled={busy} onClick={() => {
-          setText(sample.text);
-          setAction(JSON.stringify(sample.action, null, 2));
-        }}>{sample.text}</button>)}
+  return <>
+    <CardHead icon={<ChatIcon size={22} />} title="Dispatcher">
+      <MetaLine live items={[direct ? "Direct tools" : "Local model", "Validated tool calls", history.length + " requests"]} />
+    </CardHead>
+
+    <div className="section">
+      <div className="sectionTitle"><h3>Sample requests</h3><span>Fills the form</span></div>
+      <div className="samples">
+        {samples.map((sample) => (
+          <button key={sample.id} type="button" className="sampleButton" disabled={busy} onClick={() => {
+            setText(sample.text);
+            setAction(JSON.stringify(sample.action, null, 2));
+          }}><SparkIcon size={14} />{sample.text}</button>
+        ))}
       </div>
-      <form className="dispatchForm" onSubmit={send}>
-        <label className="riskField">Mode
-          <select value={direct ? "direct" : "model"} disabled={busy}
-            onChange={(event) => setDirect(event.target.value === "direct")}>
-            <option value="direct">Direct tools</option>
-            <option value="model">Local model</option>
-          </select>
-        </label>
-        <label className="riskField">Request
-          <textarea value={text} required={!direct} maxLength={4000}
-            onChange={(event) => setText(event.target.value)} rows={2} />
-        </label>
-        {direct && <label className="riskField">Tool action JSON
-          <textarea value={action} required onChange={(event) => setAction(event.target.value)} rows={4} />
-        </label>}
-        <button type="submit" disabled={busy}>{busy ? "Running…" : "Send request"}</button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <div aria-label="Dispatch history" aria-live="polite">
-        {history.map((entry) => <Turn key={entry.id} entry={entry} busy={busy} confirm={confirm}
-          onPlan={onPlan} onSchedule={onSchedule} />)}
+    </div>
+
+    <hr className="divider" />
+    <form className="section" onSubmit={(event) => void send(event)}>
+      <div className="segmented" role="group" aria-label="Dispatcher mode">
+        <button type="button" className="pill" aria-pressed={direct} disabled={busy} onClick={() => setDirect(true)}>Direct tools</button>
+        <button type="button" className="pill" aria-pressed={!direct} disabled={busy} onClick={() => setDirect(false)}>Local model</button>
       </div>
-    </section>
-  );
+      <label className="field"><span>Request</span>
+        <textarea className="textarea" value={text} required={!direct} maxLength={4000} rows={2}
+          placeholder="Ask the dispatcher, e.g. “V4 breaks down at slot 7. Repair the plan.”" onChange={(event) => setText(event.target.value)} />
+      </label>
+      {direct && <label className="field"><span>Tool action JSON</span>
+        <textarea className="textarea code" value={action} required rows={5} spellCheck={false} onChange={(event) => setAction(event.target.value)} />
+      </label>}
+      {!direct && <p className="hint">Local model mode needs the Qwen 2B weights on this machine. Without them the backend answers that the model is unavailable.</p>}
+      <button type="submit" className="button primary" disabled={busy}>{busy ? "Running…" : "Send request"}</button>
+    </form>
+    {error && <Notice tone="error">{error}</Notice>}
+
+    {history.length > 0 && <div className="history" aria-label="Dispatch history" aria-live="polite">
+      {history.map((entry) => <Turn key={entry.id} entry={entry} busy={busy} confirm={(item) => void confirm(item)} onRoute={onRoute} onSchedule={onSchedule} />)}
+    </div>}
+  </>;
 }
