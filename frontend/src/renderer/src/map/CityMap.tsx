@@ -5,6 +5,7 @@ import { Board } from "./Board";
 import { CameraRig } from "./CameraRig";
 import { ClockDriver, FrameMeter, useReducedMotion, type FrameStats } from "./Hooks";
 import { boardCenter, palette } from "./Layout";
+import { Obstacles } from "./Obstacles";
 import { Terrain } from "./Terrain";
 import type { CameraPreset, CityData, CityMapProps, Quality } from "./Types";
 import "./CityMap.css";
@@ -69,6 +70,7 @@ export function CityMap({ city, stamp, hud, initialCamera = "iso", className }: 
         <group position={[-cx, 0, -cz]}>
           <Board city={city} />
           <Terrain city={city} quality={quality} />
+          <Obstacles city={city} quality={quality} />
         </group>
         <CameraRig preset={preset} width={city.cols + 2} depth={city.rows + 2} reducedMotion={reducedMotion} resetKey={resetKey} />
       </Canvas>
