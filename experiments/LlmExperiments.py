@@ -15,7 +15,7 @@ from core.Config import stampLine
 from experiments.Stamp import printTable, writeCsv
 from llm.Backends import backendNames, makeBackend
 from llm.Cases import buildCases, suiteNames
-from llm.Model import ModelUnavailableError, QwenModel, readinessProblems
+from llm.Model import ModelUnavailableError, QwenModel, ensureReady, readinessProblems
 from llm.Pipeline import runCases, toolModes
 from llm.Scoring import caseRows, failureRows, summaryRows, trapModes
 from llm.WeightEdit import alphaSweep, deriveEdit, projectedWeights, tuningSplit
@@ -78,6 +78,8 @@ def evaluate(
     editedModel=None,
     weightEdit=False,
 ):
+    if backend == "qwen":
+        ensureReady()
     cases = buildCases(selection, limit if limit is not None else (quickLimit if quick else None))
     suffix = outputSuffix(backend, quick)
     options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode}
