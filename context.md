@@ -129,30 +129,61 @@ On the two-stop depot case, A* finished under the highest caps at cost 172. IDS 
 - **Verdict:** the building blocks are standard, but this combination is specific to our twisted state space. The usual assignment answer, Manhattan scaled by minimum cost, is provably inadmissible on our map.
 
 ## 5. Game (Part C)
-- **Reduced game:** a radius-4 window around the agent. MAX is the agent and MIN is the blocker. The game is deterministic by design: no slip and no theft cooldown.
+- **Reduced game:** a radius-4 window around the agent. MAX is the agent and MIN is the blocker. `RivalGame` has two rule sets:
+  - Pessimistic (4-tuple state): the rival moves on every ply and steals after any ply, with no cooldown. The blocker (depth 6) and the first node table use it.
+  - Simulator rules (6-tuple state, adds cooldown and clock): the rival moves every 2nd turn and passes otherwise, theft only after a rival ply with the cooldown at 0, then a 10-turn cooldown. The agent's contest search uses it.
+  - Neither model has slip.
 - **Evaluation:** a weighted sum of 5 features:
   - progress: -tunnelMst
   - parcels delivered
   - rival distance, capped at 6
-  - theft exposure: carried parcels x (rival adjacent)
+  - theft exposure: carried parcels x (rival adjacent and cooldown ≤ 1)
   - blockage: the rival is on the agent's best next cell
-- **Move ordering:** by 1-ply evaluation. Average over 10 positions:
+- **Weight tuning:** seeds 0–39, grid rivalDistance {0.5, 2} x theftExposure {-4, -15}. All four configurations gave 5/40 wins, so the defaults (0.5, -4) stay. The agent contests so rarely (2.5% of steps) that these weights hardly matter.
+- **Move ordering:** by 1-ply evaluation. Average nodes over 10 seeded positions:
 
-| Depth | Minimax nodes | Alpha-Beta nodes | Alpha-Beta + ordering nodes |
-|---|---|---|---|
-| 6 | 7,471 | 1,269 (79% saved) | 334 (93.5% saved) |
+| Depth | Pessimistic game: Minimax / Alpha-Beta / + ordering | Simulator-rules game: Minimax / Alpha-Beta / + ordering |
+|---|---|---|
+| 2 | 21.2 / 15.8 / 11.9 | 15.6 / 12.5 / 10.3 |
+| 3 | 90.8 / 57.2 / 31.8 | 61.6 / 40.5 / 27.6 |
+| 4 | 393 / 164 / 67 | 131 / 76 / 47 |
+| 5 | 1,696 / 472 / 153 | 429 / 211 / 115 |
+| 6 | 7,471 / 1,269 (79% saved) / 334 (93.5%) | 1,318 / 399 (59%) / 193 (78%) |
 
 - **Agent policy:**
-  - It follows the A* (tunnelMst) plan, replanning after every slip or theft.
-  - It switches to Alpha-Beta at depth 4 only when it carries parcels and the rival is within Chebyshev distance 2.
-  - Its plans route around the rival's cell.
-  - A standoff breaker makes it leave Alpha-Beta mode after 6 turns with no progress, and it sidesteps instead of waiting.
+  - It follows the A* (tunnelMst) plan and replans after every slip or theft. Plans route around the rival's cell.
+  - It contests with Alpha-Beta (depth 4, simulator-rules game) only when it carries parcels, the rival is within Chebyshev 1 and the theft cooldown is ≤ 3.
+  - **Cooldown use:** while the cooldown is above 3 no theft is possible, so it neither contests nor dodges.
+  - **Deliver before reloading:** while the rival is within Manhattan 40 of the depot, plans may not enter the depot while carrying parcels.
+  - **Interception detours:** while carrying, A* pays +30 for cells the walking half-speed rival reaches no later than the agent. The forecast covers 30 steps and allows 1.5 turns per planned step.
+  - An agent with nothing on board ignores rival adjacency.
+  - The standoff breaker and sidesteps are unchanged.
 - **Outcome:**
-  - win: everything delivered within 3x the optimal step count
-  - draw: within 6x
+  - win: everything delivered within 3x the optimal step count (300)
+  - draw: within 6x (600)
   - loss: otherwise
-- **Paired theft pilot:** Seeds 0–4 produced five losses under the default route planner. The eight-unit risk penalty produced one draw and four losses. Both policies recorded 134 thefts. With the default planner, 91 thefts happened during contest turns and 60 were within three Manhattan steps of the depot. The penalty reduced thefts during plan turns from 43 to 31, while contest thefts rose from 91 to 103.
-- **Reproduction:** Run `python -m experiments.GameExperiments --diagnose --threat-penalty 8 --output-dir outputs/theft-diagnostic` for the stamped per-turn log. Run `python -m experiments.GameExperiments --workers 3 --threat-penalty 8 --output-dir outputs/theft-balance-full` to tune on seeds 0–5, then evaluate both blocker policies and the passive rival on the paired seeds 6–35. The blocker searches at instance depth 6 and the agent contests at depth 4. The simulator keeps load-dependent slip, the theft cooldown, and its existing rival movement cadence.
+  - Also reported, as a secondary measure: a slip-calibrated win, everything delivered within 1.5x the mean passive-rival length on the training seeds (1.5 x 280 = 420 steps).
+- **Final evaluation (held-out seeds 100–129, Wilson 95% CIs):**
+
+| Rival / agent | Win | Draw | Loss | Calibrated win | Mean steps | Mean thefts | Replans per step | Contest nodes per game |
+|---|---|---|---|---|---|---|---|---|
+| Blocker / new agent | 2/30 [0.02, 0.21] | 9/30 [0.17, 0.48] | 19/30 [0.46, 0.78] | 3/30 [0.04, 0.26] | 542 | 7.2 | 0.324 | 765 |
+| Blocker / previous settings | 0/30 [0, 0.11] | 4/30 [0.05, 0.30] | 26/30 [0.70, 0.95] | 1/30 | 583 | 22.4 | 0.286 | 17,259 |
+| Passive / new agent | 24/30 [0.63, 0.91] | 6/30 [0.10, 0.37] | 0/30 [0, 0.11] | 30/30 | 253 | 0.03 | 0.356 | 26 |
+
+  - "Previous settings" means: pessimistic contest model, contest radius 2, no cooldown use, no deliver-first rule, no detours. It already has the empty-agent fix, so it slightly overstates the old agent.
+  - On training seeds 0–39 the original agent went 2/4/34 with 21 thefts per game.
+  - Blocker games: 163 of 176 replans per game follow slips, 7 follow thefts and 6 follow blocks.
+- **Findings (honest):**
+  - The 3x win line is miscalibrated for this slip model. The no-rival plan takes about 2.5x the optimal steps (253 vs 100), not the 1/(1-0.4) = 1.67x assumed in `Episode.py`: a slip also costs the step back. So even the passive rival yields only 80% wins.
+  - The deterministic game model ignores slip. Alpha-Beta lines that look safe slip into the rival about 31% of the time. Contesting within radius 2 did worse on training seeds than following the plan with detours (radius 2: 4–5 wins and 18–22 losses per 40; radius 1: 5 wins, 16 losses).
+  - The blocker is very strong under these rules. A half-speed rival that never slips matches a slipping agent's net speed of about 0.5–0.6 cells per turn. Once it is adjacent it steals on every cooldown, and only tunnels shake it off.
+    - With a once-per-game theft (unlimited cooldown), the same agent reached 13/23/4 on training seeds.
+    - So theft repetition, not search quality, drives the losses.
+  - The blocker oscillates between the agent's nearest pending stop and a neighbouring cell. No-camping forbids only two stays in a row, so it does not stop this guard, despite its stated purpose.
+  - The remaining losses are mostly slow 5/6-delivered episodes that hit the 600-step limit.
+  - No simulator rule was changed in this round. The calibrated win is a reporting addition, not a rule change.
+- **Reproduction:** `python -m experiments.GameExperiments --workers 8 --output-dir outputs/rival-final` takes about 22 minutes on 8 cores. It writes game_nodes.csv, game_nodes_timed.csv, game_tuning.csv, game_eval*.csv, game_trials.csv and game_replanning.csv, all stamped. `--diagnose` still writes the per-turn theft log.
 
 ## 6. LLM dispatcher (Project Task 4.2)
 - **Tools:**
@@ -254,7 +285,7 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | 1 World model (A) | done |
 | 2 Search algorithms | done |
 | 3 Heuristics and route experiments (B) | done |
-| 4 Rival, simulator, game, games (C) | code committed; theft balance and the final 30-game run still open |
+| 4 Rival, simulator, game, games (C) | done. Final held-out 30-game run: 2W/9D/19L vs the blocker (previous settings 0/4/26) and 24W/6D/0L vs the passive rival; see §5 for findings. |
 | 5 API | done, plus search trace, city mode and live /sim endpoints |
 | 6 LLM tools (D) | Validated direct tools and the Qwen 2B evaluation harness are available. The base weight file and model scores are pending. |
 | 7 Frontend | R5 shell and the R6 Risk panel use live API data. The Risk panel compares depot routes for all stops or one stop. The Rival panel replays the existing single-vehicle simulation with turn, speed and event controls. The Schedule panel reads the fleet solver status and can render feasible assignments. The Rival panel also replays normal fleet days with van positions, event logs and day metrics. Disrupted fleet-day playback uses the same controls. The Dispatcher panel runs validated tools, draws route results, and opens confirmed repair proposals in the schedule grid. |
