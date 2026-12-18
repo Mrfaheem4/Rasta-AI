@@ -10,6 +10,7 @@ asarUnpack: []
 linux:
   target: [AppImage]
   category: Utility
+  syncDesktopName: true
   artifactName: RastaControlTower-${version}.${ext}
 win:
   target: [nsis]

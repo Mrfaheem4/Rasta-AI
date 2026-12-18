@@ -1,6 +1,7 @@
 {
   "name": "rasta-control-tower",
   "productName": "Rasta AI Control Tower",
+  "desktopName": "rasta-control-tower.desktop",
   "version": "0.2.0",
   "private": true,
   "description": "Smart City Delivery Control Tower desktop app",
