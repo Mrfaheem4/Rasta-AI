@@ -29,9 +29,39 @@ python RunAll.py --quick --no-llm --set riskLambda=2.5 --output-dir outputs/viva
 - Quick runs use two-stop route and scenario workloads, short rival episodes, 300 risk trips and three CSP seeds. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
 - `--set FIELD=VALUE` accepts repeatable instance overrides. Quote collections in the shell. `run_instance.csv` records the fleet size, risk weight and disruption settings used.
 - The runner writes per-module status and timing to `run_summary.csv` and audits the group stamp on generated CSVs and figures. Tables also print the stamp.
-- World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet writes seeded round-robin day results. The configuration comparison records the C0, C1 and C2 outcomes and paired differences where both days complete. Model evaluation is pending.
+- World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet writes seeded round-robin day results. The configuration comparison records the C0, C1 and C2 outcomes and paired differences where both days complete. The dispatcher evaluation is described under LLM dispatcher; real-model results are pending.
 - Figures are written as PNG under each run directory's `figures/` subdirectory.
 - The city map for the frontend is built by `world.CityMap.buildCityMap()` from `data/osm/raw.json` (not committed).
+
+## LLM dispatcher
+
+The dispatcher evaluation runs 73 tagged requests (20 OEL, 13 project, 40 teacher prompts from `prompts.md`) through prompt, model, parser, validator and tools, then logs every failure. Three backends share one pipeline:
+
+- `fake`: scripted replies with deliberate mistakes (wrong tool, invented argument, malformed JSON, unrefused trap). Needs no model; use it to check the harness.
+- `direct`: always emits the expected calls. It is the harness ceiling and should pass every case.
+- `qwen`: the local Qwen3.5-2B model on CPU, greedy decoding, thinking disabled.
+
+```
+python -m experiments.LlmExperiments --backend fake --retry
+python RunAll.py --quick --llm-fake        # full runner, dispatcher on the fake backend
+python -m pytest
+```
+
+To run the real model, install the optional packages and the weights once. On a CPU-only machine install the CPU build of torch first:
+```
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -r requirements-llm.txt
+hf download Qwen/Qwen3.5-2B --local-dir models/Qwen3.5-2B
+python -m llm.Model                        # one test generation
+python -m experiments.LlmExperiments --backend qwen --quick
+python -m experiments.LlmExperiments --backend qwen --retry
+python -m experiments.LlmExperiments --backend qwen --weight-edit
+```
+- Options: `--requests all|oel|project|teacher`, `--limit N`, `--retry` (one retry after a rejected reply), `--traps lenient|strict`, `--tools real|stub`.
+- `RASTA_MODEL_DIR` points at another checkpoint directory, `RASTA_THREADS` sets the CPU threads and `RASTA_DTYPE` the weight dtype (for example `float32`).
+- Outputs: `llm_summary.csv` (pass rate with Wilson 95% interval per suite, tool and category, failure counts and latency), `llm_failures.csv` (one row per bad attempt) and `llm_cases.csv`. The fake and direct backends write `_fake` and `_direct` files, so they never mix with model results.
+- `--backend qwen` stops with a clear message when the packages or weights are missing. `RunAll.py` runs the model only when it is ready, and skips it otherwise.
+- Real `query_risk` and risk-aware `plan_route` calls need `bn_runs.csv` from `python -m experiments.RiskExperiments`; without it they return marked stubs.
 
 Run the API (FastAPI) for the frontend:
 ```
