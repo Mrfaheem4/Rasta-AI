@@ -1,0 +1,19 @@
+appId: ai.rasta.controltower
+productName: Rasta AI Control Tower
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+asarUnpack: []
+linux:
+  target: [AppImage]
+  category: Utility
+  artifactName: RastaControlTower-${version}.${ext}
+win:
+  target: [nsis]
+  artifactName: RastaControlTower-${version}-setup.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
