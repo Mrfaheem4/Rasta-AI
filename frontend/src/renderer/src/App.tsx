@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import type { BackendInfo } from "../../shared/Bridge";
 import { api, errorMessage } from "./api/Client";
 import type { Cell, Instance, Parcel, PlanResult, RescheduleProposal } from "./api/Types";
@@ -7,7 +7,8 @@ import { type MapReplay, MapView } from "./MapView";
 import { type DrawnRoute, DispatcherPanel } from "./panels/DispatcherPanel";
 import { RiskPanel, type RiskView } from "./panels/RiskPanel";
 import { RivalPanel } from "./panels/RivalPanel";
-import { RoutePanel } from "./panels/RoutePanel";
+import { traceFromPlan } from "./map/SearchLab";
+import { type CompareRun, RoutePanel } from "./panels/RoutePanel";
 import { SchedulePanel } from "./panels/SchedulePanel";
 import { type Screen, Sidebar } from "./Sidebar";
 import { StampBar } from "./StampBar";
@@ -26,12 +27,18 @@ export function App() {
   const [online, setOnline] = useState(true);
   const [screen, setScreen] = useState<Screen>("routes");
   const [plan, setPlan] = useState<PlanResult | null>(null);
+  const [planLabel, setPlanLabel] = useState("Search");
+  const [comparePlan, setComparePlan] = useState<CompareRun | null>(null);
   const [showExpanded, setShowExpanded] = useState(false);
   const [riskView, setRiskView] = useState<RiskView>({});
   const [replay, setReplay] = useState<MapReplay | null>(null);
   const [dispatchRoute, setDispatchRoute] = useState<DrawnRoute | null>(null);
   const [proposal, setProposal] = useState<RescheduleProposal | null>(null);
   const [scheduleParcels, setScheduleParcels] = useState<Parcel[] | undefined>(undefined);
+
+  // stable trace objects: a new object would restart the search animation
+  const searchTrace = useMemo(() => (plan ? traceFromPlan(plan, planLabel) : undefined), [plan, planLabel]);
+  const compareTrace = useMemo(() => (comparePlan ? traceFromPlan(comparePlan.plan, comparePlan.label) : undefined), [comparePlan]);
 
   const loadInstance = useCallback(async () => {
     setLoadError("");
@@ -123,11 +130,13 @@ export function App() {
       <main className="stage">
         <MapView instance={instance} routes={routes} routeLabel={routeLabel} chips={chips}
           risk={screen === "risk" ? riskView.grid : undefined}
-          expanded={screen === "routes" && showExpanded && plan ? plan.expanded : undefined}
+          search={screen === "routes" && showExpanded ? searchTrace : undefined}
+          compare={screen === "routes" && showExpanded ? compareTrace : undefined}
           parcels={screen === "schedule" ? scheduleParcels : undefined}
           replay={screen === "fleet" ? replay ?? undefined : undefined} />
         <section key={screen} className="floatCard" aria-label="Screen controls">
-          {screen === "routes" && <RoutePanel instance={instance} plan={plan} onPlan={setPlan} showExpanded={showExpanded} onShowExpanded={setShowExpanded} />}
+          {screen === "routes" && <RoutePanel instance={instance} plan={plan} showExpanded={showExpanded} onShowExpanded={setShowExpanded}
+            onPlan={(next, label) => { setPlan(next); setPlanLabel(label ?? "Search"); }} compare={comparePlan} onCompare={setComparePlan} />}
           {screen === "schedule" && <SchedulePanel proposal={proposal} clearProposal={() => setProposal(null)} onParcels={setScheduleParcels} />}
           {screen === "risk" && <RiskPanel instance={instance} onView={setRiskView} />}
           {screen === "fleet" && <RivalPanel onReplay={setReplay} />}

@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/Client";
-import type { HeuristicName, Instance, PlanResult, SearchAlgorithm } from "../api/Types";
+import type { HeuristicName, Instance, PlanRequest, PlanResult, SearchAlgorithm } from "../api/Types";
+import { requestLabel } from "../map/SearchLab";
 import { ClockIcon, CoinIcon, NodesIcon, RouteIcon } from "../Icons";
 import { CardHead, MetaLine, Notice, Stat, number } from "../Ui";
 
 const algorithms: [SearchAlgorithm, string][] = [
   ["astar", "A*"], ["ucs", "Uniform cost"], ["greedy", "Greedy best-first"], ["bfs", "Breadth-first"],
+  ["dls", "Depth-limited"], ["ids", "Iterative deepening"],
 ];
+const bounded = new Set<SearchAlgorithm>(["dls", "ids"]);
+
+/** A second search run shown beside the first on the map. */
+export interface CompareRun {
+  plan: PlanResult;
+  label: string;
+}
 const heuristics: [HeuristicName, string][] = [
   ["tunnelMst", "Tunnel MST"], ["exactNearest", "Exact nearest"],
   ["manhattanNearest", "Manhattan nearest"], ["manhattanFarthest", "Manhattan farthest"],
@@ -16,14 +25,19 @@ const informed = new Set<SearchAlgorithm>(["astar", "greedy"]);
 interface RoutePanelProps {
   instance: Instance;
   plan: PlanResult | null;
-  onPlan: (plan: PlanResult | null) => void;
+  onPlan: (plan: PlanResult | null, label?: string) => void;
   showExpanded: boolean;
   onShowExpanded: (show: boolean) => void;
+  compare?: CompareRun | null;
+  onCompare?: (run: CompareRun | null) => void;
 }
 
-export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpanded }: RoutePanelProps) {
+export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpanded, compare, onCompare }: RoutePanelProps) {
   const [algorithm, setAlgorithm] = useState<SearchAlgorithm>("astar");
   const [heuristic, setHeuristic] = useState<HeuristicName>("tunnelMst");
+  const [limit, setLimit] = useState(60);
+  const [maxNodes, setMaxNodes] = useState(25000);
+  const [compareWith, setCompareWith] = useState<SearchAlgorithm | "">("");
   const [planning, setPlanning] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,7 +45,22 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
     setPlanning(true);
     setError("");
     try {
-      onPlan(await api.plan({ algorithm, heuristic }));
+      // DLS and IDS are capped so a deep search cannot stall the backend
+      const request = (name: SearchAlgorithm): PlanRequest => ({
+        algorithm: name,
+        ...(informed.has(name) ? { heuristic } : {}),
+        ...(name === "dls" ? { limit } : {}),
+        ...(bounded.has(name) ? { maxNodes } : {}),
+      });
+      const first = request(algorithm);
+      onPlan(await api.plan(first), requestLabel(first));
+      if (compareWith) {
+        const second = request(compareWith);
+        onCompare?.({ plan: await api.plan(second), label: requestLabel(second) });
+        onShowExpanded(true);
+      } else {
+        onCompare?.(null);
+      }
     } catch (problem) {
       setError("Could not calculate the route. " + errorMessage(problem));
     } finally {
@@ -67,10 +96,29 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
           </select>
         </label>
       </div>
+      {bounded.has(algorithm) && (
+        <div className="fieldRow">
+          {algorithm === "dls" && <label className="field"><span>Depth limit</span>
+            <input className="select" type="number" min={1} max={400} value={limit} disabled={planning}
+              onChange={(event) => setLimit(Math.max(1, Number(event.target.value) || 1))} />
+          </label>}
+          <label className="field"><span>Node cap</span>
+            <input className="select" type="number" min={1000} step={1000} value={maxNodes} disabled={planning}
+              onChange={(event) => setMaxNodes(Math.max(1000, Number(event.target.value) || 1000))} />
+          </label>
+        </div>
+      )}
+      <label className="field"><span>Compare with</span>
+        <select className="select" value={compareWith} disabled={planning} onChange={(event) => setCompareWith(event.target.value as SearchAlgorithm | "")}>
+          <option value="">No comparison</option>
+          {algorithms.filter(([value]) => value !== algorithm).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        </select>
+      </label>
       <label className="check">
         <input type="checkbox" checked={showExpanded} onChange={(event) => onShowExpanded(event.target.checked)} />
-        Show expanded cells on the map
+        Animate the search on the map
       </label>
+      {compare && showExpanded && <p className="muted">Side by side: {compare.label} · cost {compare.plan.found ? number.format(compare.plan.cost ?? 0) : "not found"} · {compare.plan.nodesExpanded.toLocaleString()} expanded</p>}
     </div>
 
     <button type="button" className="button primary" disabled={planning} onClick={() => void planRoute()}>
