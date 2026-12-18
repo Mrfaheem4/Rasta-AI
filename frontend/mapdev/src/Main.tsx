@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CityMap } from "../../src/renderer/src/map/CityMap";
+import { SearchLab, type PlanLike, type SearchRequest } from "../../src/renderer/src/map/SearchLab";
 import type { Cell, CityData, MapActors, MapRoute } from "../../src/renderer/src/map/Types";
 import fixture from "../fixtures/Instance.json";
 import astarFixture from "../fixtures/Plan_astar.json";
@@ -9,7 +10,7 @@ import "./Harness.css";
 const stampLine = "Faheem Ahmed Khan (534662) | Abdullah Waleed Ahmed (509666) | Syed Ehtisham Haider Bukhari (511754) | M Rehan Haider (508160)";
 
 type InstancePayload = CityData & { stamp: string };
-type Scenario = "plain" | "route" | "risk" | "rival" | "fleet";
+type Scenario = "search" | "plain" | "route" | "risk" | "rival" | "fleet";
 interface SimFrame { agent: Cell; rival: Cell; step: number }
 
 async function api<T>(path: string, body?: unknown): Promise<T> {
@@ -18,6 +19,19 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   });
   if (!response.ok) throw new Error("HTTP " + response.status);
   return response.json() as Promise<T>;
+}
+
+const fixturePlans = import.meta.glob<PlanLike>("../fixtures/Plan_*.json", { eager: true, import: "default" });
+
+/** Live /plan, falling back to the saved fixtures when the API is offline. */
+async function planSearch(request: SearchRequest): Promise<PlanLike> {
+  try {
+    return await api<PlanLike>("/plan", request);
+  } catch (problem) {
+    const saved = fixturePlans["../fixtures/Plan_" + request.algorithm + ".json"];
+    if (saved) return saved;
+    throw problem;
+  }
 }
 
 /** Smooth fake risk field for previewing the overlay when the risk data has not been generated. */
@@ -29,7 +43,7 @@ function mockRisk(city: CityData): (number | null)[][] {
 function Harness() {
   const [instance, setInstance] = useState<InstancePayload>(fixture as unknown as InstancePayload);
   const [source, setSource] = useState("fixture");
-  const [scenario, setScenario] = useState<Scenario>("route");
+  const [scenario, setScenario] = useState<Scenario>(new URLSearchParams(location.search).get("scenario") as Scenario | null ?? "search");
   const [frames, setFrames] = useState<SimFrame[]>([]);
   const [frameIndex, setFrameIndex] = useState(0);
   const [risk, setRisk] = useState<(number | null)[][] | undefined>();
@@ -78,13 +92,15 @@ function Harness() {
       <header>
         <strong>Rasta AI</strong> map preview <span className="muted">instance {instance.instanceId} · {source}</span>
         <nav>
-          {(["plain", "route", "risk", "rival", "fleet"] as Scenario[]).map((name) => (
+          {(["search", "plain", "route", "risk", "rival", "fleet"] as Scenario[]).map((name) => (
             <button key={name} type="button" aria-pressed={scenario === name} onClick={() => setScenario(name)}>{name}</button>
           ))}
         </nav>
       </header>
       <section className="stage">
-        <CityMap city={instance} routes={routes} risk={scenario === "risk" ? risk : undefined} actors={actors} />
+        {scenario === "search"
+          ? <SearchLab city={instance} plan={planSearch} />
+          : <CityMap city={instance} routes={routes} risk={scenario === "risk" ? risk : undefined} actors={actors} />}
       </section>
       <footer className="stamp">{instance.stamp || stampLine}</footer>
     </div>
