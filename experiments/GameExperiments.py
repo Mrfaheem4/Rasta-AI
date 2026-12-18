@@ -23,7 +23,7 @@ from game.Policies import BlockerRival, DeliveryAgent, PassiveRival
 from game.RivalGame import RivalGame, defaultRadius, windowOf
 from world.DeliveryProblem import DeliveryProblem
 from world.Heuristics import StopDistances, tunnelMst
-from world.Simulator import rivalStartFor
+from world.Simulator import rivalEveryDefault, rivalStartFor
 from world.World import World
 
 positionCount = 10
@@ -59,8 +59,14 @@ def buildPositions(world: World, count=positionCount):
     return roots
 
 
-def nodeTable(world: World, roots, distances, quick=False):
+def nodeTable(world: World, roots, distances, quick=False, timed=False):
+    """Minimax vs alphaBeta vs ordered alphaBeta on the same roots. timed plays the agent's game
+    (simulator rules: half-speed rival, theft cooldown 10), else the rival's pessimistic game."""
     evaluation = Evaluation(distances, defaultWeights, world)
+    options = {}
+    if timed:
+        roots = [(*root, 0, index % rivalEveryDefault) for index, root in enumerate(roots)]
+        options = {"rivalEvery": rivalEveryDefault, "theftCooldown": 10}
     maxDepth = min(3, world.instance.adversaryDepth) if quick else world.instance.adversaryDepth
     header = [
         "depth",
@@ -74,7 +80,7 @@ def nodeTable(world: World, roots, distances, quick=False):
     for depth in range(2, maxDepth + 1):
         mm, ab, abo = [], [], []
         for root in roots:
-            game = RivalGame(world, root, evaluation=evaluation)
+            game = RivalGame(world, root, evaluation=evaluation, **options)
             resMinimax = minimax(game, root, depth)
             resAlpha = alphaBeta(game, root, depth)
             resOrdered = alphaBeta(game, root, depth, order=orderMoves(game))
@@ -88,10 +94,21 @@ def nodeTable(world: World, roots, distances, quick=False):
     return header, rows
 
 
-tuneGrid = {"rivalDistance": [0.25, 1.0], "theftExposure": [-4.0, -8.0], "blockage": [-1.0, -3.0]}
-tuneSeeds = 6
+tuneGrid = {"rivalDistance": [0.5, 2.0], "theftExposure": [-4.0, -15.0]}
+tuneSeeds = 40  # seeds 0-39: development, weight tuning and the calibration reference
+heldOutBase = 100  # held-out seeds 100-129, not used before the final run
 evalSeeds = 30
 agentDepth = 4
+calibratedFactor = 1.5  # calibrated win: within 1.5x the mean passive-rival game length
+# the agent before this round of changes: pessimistic game model, no cooldown use, no
+# deliver-first reloads, no interception detours, contest within Chebyshev 2
+previousAgent = {
+    "timedModel": False,
+    "cooldownSafe": None,
+    "depotGuard": 0,
+    "interceptPenalty": 0,
+    "contestRadius": 2,
+}
 
 
 def seedBase(world: World) -> int:
@@ -110,11 +127,14 @@ def playGame(
     *,
     threatPenalty=0,
     trace=None,
+    agentOptions=None,
 ):
     """Scenario k: rival start from default_rng(base + k); episode slips from the same seed."""
     if k not in starts:
         starts[k] = rivalStartFor(world, np.random.default_rng(seedBase(world) + k))
-    agent = DeliveryAgent(world, distances, weights, depth=agentDepth, threatPenalty=threatPenalty)
+    agent = DeliveryAgent(
+        world, distances, weights, depth=agentDepth, threatPenalty=threatPenalty, **(agentOptions or {})
+    )
     rival = BlockerRival(world, distances) if rivalKind == "blocker" else PassiveRival()
     rng = np.random.default_rng(seedBase(world) + k)
     steps = drawMultiplier * optimalSteps
@@ -157,18 +177,28 @@ def tuneWeights(world, distances, optimalSteps, starts, quick=False, *, runner=m
     return header, rows, dict(zip(keys, bestValues, strict=True))
 
 
-def evaluationSummary(results):
+def evaluationSummary(results, calibratedLimit=None):
+    """Outcome rates with Wilson intervals, then per-game means with t intervals. calibratedLimit
+    adds the slip-calibrated win: everything delivered within that many steps."""
     n = len(results)
     header = ["metric", "value", "ci95"]
     rows = []
-    for outcome in ("win", "draw", "loss"):
-        count = sum(r["outcome"] == outcome for r in results)
+
+    def rate(label, count):
         low, high = wilson(count, n)
-        rows.append((f"{outcome} rate", f"{count}/{n} = {count / n:.3f}", f"[{low:.3f}, {high:.3f}]"))
-    for metric in ("cost", "delivered", "thefts", "slips", "replans", "theftReplans"):
+        rows.append((label, f"{count}/{n} = {count / n:.3f}", f"[{low:.3f}, {high:.3f}]"))
+
+    for outcome in ("win", "draw", "loss"):
+        rate(f"{outcome} rate", sum(r["outcome"] == outcome for r in results))
+    if calibratedLimit is not None:
+        count = sum(r["outcome"] != "loss" and r["steps"] <= calibratedLimit for r in results)
+        rate(f"calibrated win rate (<= {calibratedLimit:.0f} steps)", count)
+    for metric in ("cost", "steps", "delivered", "thefts", "slips", "replans", "theftReplans", "nodes"):
         values = [r[metric] for r in results]
         mean, half = meanCi(values)
         rows.append((f"mean {metric}", f"{mean:.2f}", f"± {half:.2f}"))
+    replanRate = sum(r["replans"] for r in results) / sum(r["steps"] for r in results)
+    rows.append(("replanning rate (replans per step)", f"{replanRate:.3f}", ""))
     return header, rows
 
 
@@ -191,7 +221,7 @@ def replanningSummary(instance, results):
         f"- slips: observed {slips / directional:.3f} vs {expected / directional:.3f} from the "
         "load-dependent rate; the deterministic plan assumes none",
         f"- the deterministic plan costs {planned:.1f} vs actual {actual:.1f} on average",
-        "- the game model has no theft cooldown; the simulator uses 10",
+        "- the agent's game model has the cooldown and rival speed but no slip; the rival's has neither",
         f"- {contest / steps:.1%} of steps are contest turns, where the planned route is discarded",
     ]
     print("\nnotes:\n" + "\n".join(notes))
@@ -269,74 +299,82 @@ def main(quick=False, instance=None, workers=1, threatPenalty=0):
     distances = StopDistances(world)
 
     roots = buildPositions(world, 2 if quick else positionCount)
-    header, rows = nodeTable(world, roots, distances, quick)
-    title = f"1) node counts, window radius {defaultRadius}, mean over {len(roots)} seeded positions"
-    printTable(title, header, rows)
-    writeCsv("game_nodes.csv", header, rows)
+    for timed, label, name in (
+        (False, "rival's pessimistic game", "game_nodes.csv"),
+        (True, "agent's game under simulator rules", "game_nodes_timed.csv"),
+    ):
+        header, rows = nodeTable(world, roots, distances, quick, timed)
+        title = f"1) node counts, {label}, radius {defaultRadius}, mean over {len(roots)} seeded positions"
+        printTable(title, header, rows)
+        writeCsv(name, header, rows)
 
     optimalSteps = len(aStar(DeliveryProblem(world), tunnelMst(distances)).actions)
     games = 2 if quick else evalSeeds
-    seeds = range(tuneSeeds, tuneSeeds + games)
+    trainSeeds = range(1 if quick else tuneSeeds)
+    seeds = range(heldOutBase, heldOutBase + games)
     starts = {
-        k: rivalStartFor(world, np.random.default_rng(seedBase(world) + k)) for k in range(tuneSeeds + games)
+        k: rivalStartFor(world, np.random.default_rng(seedBase(world) + k)) for k in (*trainSeeds, *seeds)
     }
     with ProcessPoolExecutor(max_workers=workers) if workers > 1 else nullcontext() as pool:
         runner = pool.map if pool is not None else map
+        play = partial(playGames, world, distances, starts=starts, optimalSteps=optimalSteps, runner=runner)
         t0 = time.perf_counter()
         header, rows, best = tuneWeights(
             world, distances, optimalSteps, starts, quick, runner=runner, threatPenalty=threatPenalty
         )
-        printTable(
-            f"2) weight tuning, {1 if quick else tuneSeeds} games per config, best {best}", header, rows
-        )
+        printTable(f"2) weight tuning on seeds 0-{len(trainSeeds) - 1}, best {best}", header, rows)
         print(f"section 2 took {time.perf_counter() - t0:.1f}s")
         writeCsv("game_tuning.csv", header, rows)
         weights = {**defaultWeights, **best}
+        # calibration reference: the same agent and weights against the passive rival, training seeds
+        reference = list(play(weights, trainSeeds, rivalKind="passive", quick=quick))
+        referenceSteps = float(np.mean([r["steps"] for r in reference]))
+        calibratedLimit = calibratedFactor * referenceSteps
+        print(
+            f"passive reference on training seeds: {referenceSteps:.1f} steps; "
+            f"calibrated win <= {calibratedLimit:.0f}"
+        )
         variants = {}
-        policies = [("blocker", "blocker", threatPenalty), ("passive", "passive", threatPenalty)]
-        if threatPenalty:
-            policies.append(("blocker baseline", "blocker", 0))
-        for label, rival, penalty in policies:
-            results = playGames(
-                world,
-                distances,
+        policies = [
+            ("blocker", "blocker", None),
+            ("passive", "passive", None),
+            ("blocker, previous agent", "blocker", previousAgent),
+        ]
+        for label, rival, options in policies:
+            variants[label] = []
+            results = play(
                 weights,
                 seeds,
-                starts,
-                optimalSteps,
-                runner=runner,
                 rivalKind=rival,
                 quick=quick,
-                threatPenalty=penalty,
+                threatPenalty=threatPenalty,
+                agentOptions=options,
             )
-            variants[label] = []
             for index, result in enumerate(results, 1):
                 variants[label].append(result)
                 if index % 5 == 0 or index == games:
                     print(f"Completed {index}/{games} held-out games vs {label}", flush=True)
-    blocker, passive = variants["blocker"], variants["passive"]
-    metrics = ("outcome", "delivered", "cost", "steps", "thefts", "slips", "replans", "theftReplans")
+    metrics = ("outcome", "delivered", "cost", "steps", "thefts", "slips", "replans", "theftReplans", "nodes")
     writeCsv(
         "game_trials.csv",
-        ["rival", "seed", "rivalStart", *metrics],
+        ["variant", "seed", "rivalStart", *metrics],
         [
-            (rival, seed, starts[seed], *(result[key] for key in metrics))
-            for rival, results in variants.items()
+            (label, seed, starts[seed], *(result[key] for key in metrics))
+            for label, results in variants.items()
             for seed, result in zip(seeds, results, strict=True)
         ],
     )
-    header, rows = evaluationSummary(blocker)
-    printTable(f"3a) {games} games, tuned weights vs BlockerRival", header, rows)
-    writeCsv("game_eval.csv", header, rows)
-    header, rows = evaluationSummary(passive)
-    printTable(f"3b) diagnostic: {games} games, same seeds vs PassiveRival", header, rows)
-    writeCsv("game_eval_passive.csv", header, rows)
-    if threatPenalty:
-        header, rows = evaluationSummary(variants["blocker baseline"])
-        printTable(f"3c) {games} games, same seeds and weights without the route penalty", header, rows)
-        writeCsv("game_eval_baseline.csv", header, rows)
+    span = f"held-out seeds {seeds.start}-{seeds.stop - 1}"
+    for tag, label, name in (
+        ("3a", "blocker", "game_eval.csv"),
+        ("3b", "passive", "game_eval_passive.csv"),
+        ("3c", "blocker, previous agent", "game_eval_previous.csv"),
+    ):
+        header, rows = evaluationSummary(variants[label], calibratedLimit)
+        printTable(f"{tag}) {games} games, {span}, tuned weights vs {label}", header, rows)
+        writeCsv(name, header, rows)
 
-    header, rows = replanningSummary(instance, blocker)
+    header, rows = replanningSummary(instance, variants["blocker"])
     printTable("4) replanning under slip (blocker games)", header, rows)
     writeCsv("game_replanning.csv", header, rows)
     print(f"\nruntime {time.perf_counter() - started:.1f}s")
@@ -344,7 +382,7 @@ def main(quick=False, instance=None, workers=1, threatPenalty=0):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Evaluate the rival game on disjoint tuning and held-out seeds."
+        description="Tune on seeds 0-39, then evaluate the rival game on held-out seeds 100-129."
     )
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--diagnose", action="store_true", help="trace five fixed seeds for both policies")

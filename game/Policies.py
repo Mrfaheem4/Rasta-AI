@@ -132,6 +132,7 @@ class DeliveryAgent:
         self.blockReplans = 0
         self.sidesteps = 0
         self.contestTurns = 0
+        self.nodes = 0  # alphaBeta nodes over all contest turns
 
     def observe(self, slipped: bool, theft: bool):
         self.lastSlipped, self.lastTheft = slipped, theft
@@ -228,7 +229,9 @@ class DeliveryAgent:
             )
         else:
             game = RivalGame(self.world, root, self.radius, self.evaluation)
-        move = alphaBeta(game, root, self.depth, order=orderMoves(game)).move
+        result = alphaBeta(game, root, self.depth, order=orderMoves(game))
+        self.nodes += result.nodes
+        move = result.move
         self.progress.append(self.heuristic((s.agent, s.deliveredMask, s.carriedMask)))
         if len(self.progress) >= standoffWindow and self.progress[-1] >= self.progress[-standoffWindow]:
             self.escapeLeft = escapeTurns
