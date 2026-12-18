@@ -26,7 +26,7 @@ npm run dev
 Open the URL printed by Vite. Preload both fleet days and check the map, group stamp and event timeline. Use Direct tools for the rehearsed demo. If the Qwen weights are installed and the team plans to demonstrate Local model mode, install the optional dependencies, run the smoke command below, then send a risk query from the dashboard to warm the API process.
 
 ```sh
-python -m pip install -r requirements-model.txt
+python -m pip install -r requirements-llm.txt
 python -m llm.Model
 ```
 

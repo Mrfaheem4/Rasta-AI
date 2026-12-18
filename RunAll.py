@@ -33,10 +33,10 @@ modules = [
 ]
 
 
-def runModule(name, quick, instance):
+def runModule(name, quick, instance, backend="auto"):
     main = importlib.import_module(name).main
     parameters = inspect.signature(main).parameters
-    options = {"quick": quick, "instance": instance}
+    options = {"quick": quick, "instance": instance, "backend": backend}
     main(**{name: value for name, value in options.items() if name in parameters})
 
 
@@ -82,7 +82,11 @@ def unstamped(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick", action="store_true", help="run reduced workloads in outputs/quick")
-    parser.add_argument("--no-llm", action="store_true", help="skip the optional model evaluation")
+    llm = parser.add_mutually_exclusive_group()
+    llm.add_argument("--no-llm", action="store_true", help="skip the optional model evaluation")
+    llm.add_argument(
+        "--llm-fake", action="store_true", help="run the dispatcher pipeline with the scripted fake backend"
+    )
     parser.add_argument(
         "--set", action="append", default=[], metavar="FIELD=VALUE", help="override an instance field"
     )
@@ -125,7 +129,7 @@ def main():
             started = time.perf_counter()
             try:
                 with collectOutputs(directory) as files:
-                    runModule(name, args.quick, instance)
+                    runModule(name, args.quick, instance, "fake" if args.llm_fake else "auto")
                     missing = unstamped(files)
                 if missing:
                     raise ValueError("missing group stamp: " + ", ".join(missing))
