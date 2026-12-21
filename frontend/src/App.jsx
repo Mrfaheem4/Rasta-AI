@@ -63,7 +63,6 @@ export function App() {
   const [online, setOnline] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem("rasta-theme") ?? "glade");
   const current = modes.find((item) => item.key === mode);
-  const Panel = current.Panel;
   const activeRisk = mode === "Risk" ? riskView : {};
   const visiblePlan = mode === "Risk" ? activeRisk.route : plan;
   const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
@@ -84,7 +83,7 @@ export function App() {
 
   function select(key) {
     if (key === mode) return;
-    setRiskView({}); setReplay(null); setMode(key);
+    setMode(key);
   }
 
   return (
@@ -128,9 +127,14 @@ export function App() {
         {instance && <aside className="inspector px" aria-label={current.key + " panel"}>
           <div className="inspectorHead"><h2>{current.key}</h2><p>{current.blurb}</p></div>
           <div className="inspectorBody">
-            <Panel instance={instance} plan={plan} onView={setRiskView} onReplay={setReplay} onPlan={setPlan}
-              proposal={proposal} clearProposal={() => setProposal(null)}
-              onSchedule={(result) => { setProposal(result); setMode("Schedule"); }} request={request} />
+            {modes.map(({ key, Panel: ModePanel }) => (
+              <div key={key} hidden={mode !== key}>
+                <ModePanel active={mode === key} instance={instance} plan={plan}
+                  onView={setRiskView} onReplay={setReplay} onPlan={setPlan}
+                  proposal={proposal} clearProposal={() => setProposal(null)}
+                  onSchedule={(result) => { setProposal(result); setMode("Schedule"); }} request={request} />
+              </div>
+            ))}
           </div>
         </aside>}
       </div>

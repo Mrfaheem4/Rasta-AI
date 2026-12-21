@@ -69,8 +69,8 @@ export function RoutePanel({ instance, plan, onPlan, request }) {
       {plan?.found && <>
         <h4 className="replayHeading">Delivery order</h4>
         <ol className="stopOrder" aria-label="Stop order">
-          <li className="depot">D</li>
-          {order.map((n) => <li key={n}>{n}</li>)}
+          <li><span className="stopChip depot">D</span></li>
+          {order.map((n) => <li key={n}><span className="stopArrow" aria-hidden="true">→</span><span className="stopChip">{n}</span></li>)}
         </ol>
         <dl className="replayStats">
           <div><dt>Cost</dt><dd>{number.format(plan.baseCost ?? plan.cost)}</dd></div>

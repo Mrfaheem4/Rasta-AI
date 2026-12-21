@@ -6,7 +6,7 @@ const modes = [
 ];
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
-export function RiskPanel({ instance, onView, request }) {
+export function RiskPanel({ active = true, instance, onView, request }) {
   const [slot, setSlot] = useState(2);
   const [stop, setStop] = useState("");
   const [mode, setMode] = useState("riskAware");
@@ -15,8 +15,12 @@ export function RiskPanel({ instance, onView, request }) {
   const [comparison, setComparison] = useState(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [opened, setOpened] = useState(active);
+
+  useEffect(() => { if (active) setOpened(true); }, [active]);
 
   useEffect(() => {
+    if (!opened) return;
     const controller = new AbortController();
     const params = new URLSearchParams({ slot });
     if (stop) params.set("stop", stop);
@@ -37,7 +41,7 @@ export function RiskPanel({ instance, onView, request }) {
     }
     void load();
     return () => controller.abort();
-  }, [request, retry, slot, stop]);
+  }, [opened, request, retry, slot, stop]);
 
   const route = comparison?.[mode];
   const routeLabel = modes.find(([value]) => value === mode)[1];

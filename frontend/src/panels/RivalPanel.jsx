@@ -79,7 +79,7 @@ function SingleVehicleDetails({ frame, frames, index }) {
   );
 }
 
-export function RivalPanel({ onReplay, request }) {
+export function RivalPanel({ active = true, onReplay, request }) {
   const [episode, setEpisode] = useState(null);
   const [source, setSource] = useState("fleet");
   const [disrupted, setDisrupted] = useState(false);
@@ -108,6 +108,7 @@ export function RivalPanel({ onReplay, request }) {
     : "Turn " + (frame?.step ?? 0) + " of " + last;
 
   useEffect(() => () => activeRequest.current?.abort(), []);
+  useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => { onReplay(frame); }, [frame, onReplay]);
 
   useEffect(() => {

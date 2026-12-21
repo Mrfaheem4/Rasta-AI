@@ -52,12 +52,16 @@ function ScheduleGrid({ schedule }) {
   );
 }
 
-export function SchedulePanel({ request, proposal, clearProposal }) {
+export function SchedulePanel({ active = true, request, proposal, clearProposal }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [opened, setOpened] = useState(active);
+
+  useEffect(() => { if (active) setOpened(true); }, [active]);
 
   useEffect(() => {
+    if (!opened) return;
     const controller = new AbortController();
     request("/schedule", undefined, controller.signal).then((result) => {
       if (!controller.signal.aborted) setData(result);
@@ -65,7 +69,7 @@ export function SchedulePanel({ request, proposal, clearProposal }) {
       if (!controller.signal.aborted) setError(problem.message);
     });
     return () => controller.abort();
-  }, [request, attempt]);
+  }, [opened, request, attempt]);
 
   if (proposal) {
     return (

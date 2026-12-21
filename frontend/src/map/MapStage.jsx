@@ -69,9 +69,11 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
 
   const fit = useCallback(() => {
     const box = wrapRef.current.getBoundingClientRect();
-    const pad = 28;
-    const s = Math.max(0.2, Math.min((box.width - pad * 2) / W, (box.height - pad * 2) / H));
-    cam.current = { s, x: (box.width - W * s) / 2, y: (box.height - H * s) / 2, user: false };
+    const topPad = 48, bottomPad = 32, sidePad = 24;
+    const availW = Math.max(40, box.width - sidePad * 2);
+    const availH = Math.max(40, box.height - topPad - bottomPad);
+    const s = Math.max(0.2, Math.min(availW / W, availH / H));
+    cam.current = { s, x: (box.width - W * s) / 2, y: topPad + (availH - H * s) / 2, user: false };
   }, [W, H]);
 
   const zoomAt = useCallback((factor, px, py) => {
@@ -137,7 +139,7 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
 
       const m = motion.current;
       const entities = entitiesOf(rep);
-      const t = rep ? (rep.turn ?? rep.step ?? 0) : -1;
+      const t = rep ? (rep.slot ?? 0) * 1000 + (rep.turn ?? rep.step ?? 0) : -1;
       if (!rep || t < m.lastT) { m.trail.clear(); m.lastCell.clear(); if (!rep) m.disp.clear(); }
       m.lastT = t;
       for (const e of entities) {
@@ -194,6 +196,13 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
   }, [W, H]);
 
   const drag = useRef(null);
+  useEffect(() => {
+    const endDrag = () => { drag.current = null; };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("blur", endDrag);
+    return () => { window.removeEventListener("pointerup", endDrag); window.removeEventListener("blur", endDrag); };
+  }, []);
+
   function cellAt(event) {
     const box = canvasRef.current.getBoundingClientRect(), c = cam.current;
     const col = Math.floor(((event.clientX - box.left - c.x) / c.s) / TILE);
@@ -220,9 +229,18 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
     const portal = instance.tunnels.some((pair) => pair.some(([pr, pc]) => pr === r && pc === c));
     const risk_ = risk?.[r][c];
     const vans = replay?.vans?.filter((van) => van.cell[0] === r && van.cell[1] === c) ?? [];
-    return { r, c, name, stop, portal, risk: risk_, vans, depot: instance.start[0] === r && instance.start[1] === c,
+    const agentHere = Boolean(replay?.agent && replay.agent[0] === r && replay.agent[1] === c);
+    const rivalHere = Boolean(replay?.rival && replay.rival[0] === r && replay.rival[1] === c);
+    return { r, c, name, stop, portal, risk: risk_, vans, agentHere, rivalHere,
+      depot: instance.start[0] === r && instance.start[1] === c,
       cost: name === "obstacle" ? null : instance.terrainCost[name] };
   })();
+
+  const tipW = 185, tipH = 112;
+  const stageW = wrapRef.current?.clientWidth ?? 600;
+  const stageH = wrapRef.current?.clientHeight ?? 500;
+  const tipLeft = hover ? Math.max(8, Math.min(hover.x + 16, stageW - tipW - 46)) : 0;
+  const tipTop = hover ? Math.max(46, Math.min(hover.y - 8, stageH - tipH - 12)) : 0;
 
   const aria = "City grid showing terrain, depot, delivery stops, tunnels and " + routes.length + " routes" + (risk ? " with delay risk overlay" : "") +
     (replay ? (replay.vans ? ", with " + replay.vans.length + " vans and the rival" : ", with the vehicle and the rival") : "");
@@ -230,8 +248,17 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
   return (
     <div className="stage" ref={wrapRef}>
       <canvas ref={canvasRef} role="img" aria-label={aria} className="stageCanvas"
-        onPointerDown={(event) => { drag.current = { x: event.clientX, y: event.clientY }; event.currentTarget.setPointerCapture(event.pointerId); }}
-        onPointerUp={() => { drag.current = null; }} onPointerMove={onMove}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          drag.current = { x: event.clientX, y: event.clientY };
+          live.current.hoverCell = null;
+          setHover(null);
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
+        onLostPointerCapture={() => { drag.current = null; }}
+        onPointerMove={onMove}
         onPointerLeave={() => { live.current.hoverCell = null; setHover(null); }} />
       <div className="stageLayers" role="group" aria-label="Map layers">
         {layerNames.filter(([key]) => key !== "risk" || risk).map(([key, name]) => (
@@ -247,12 +274,14 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
       {routes.length > 0 && <div className="stageRoute px">{routeLabel ?? "Route"} · {routes.length === 1 ? "1 route" : routes.length + " routes"}</div>}
       <div className="stageHint">Scroll to zoom · drag to pan</div>
       {info && (
-        <div className="tooltip px" style={{ left: Math.min(hover.x + 16, (wrapRef.current?.clientWidth ?? 600) - 190), top: Math.max(8, hover.y - 8) }}>
+        <div className="tooltip px" style={{ left: tipLeft, top: tipTop }}>
           <strong>{info.depot ? "Depot" : info.stop >= 0 ? "Stop " + (info.stop + 1) : info.portal ? "Tunnel portal" : info.name}</strong>
           <span>({info.r}, {info.c}) · {info.name}</span>
           <span>{info.cost === null ? "Impassable" : "Entry cost " + info.cost}</span>
           {typeof info.risk === "number" && <span>Delay risk {Math.round(info.risk * 100)}%</span>}
-          {info.vans.map((van) => <span key={van.id}>V{van.id} · {van.cargo} aboard</span>)}
+          {info.agentHere && <span style={{ color: "var(--agent)" }}>Delivery vehicle</span>}
+          {info.vans.map((van) => <span key={van.id} style={{ color: "var(--agent)" }}>V{van.id} · {van.cargo} aboard</span>)}
+          {info.rivalHere && <span style={{ color: "var(--rival)" }}>Rival agent</span>}
         </div>
       )}
     </div>
