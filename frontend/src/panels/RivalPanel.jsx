@@ -1,8 +1,14 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+function popcount(mask) {
+  let n = mask || 0, c = 0;
+  while (n) { c += n & 1; n >>= 1; }
+  return c;
+}
 
 function fleetEventLabel(event) {
   const vehicle = event.vehicle === undefined ? "" : "V" + event.vehicle;
@@ -79,7 +85,7 @@ function SingleVehicleDetails({ frame, frames, index }) {
   );
 }
 
-export function RivalPanel({ active = true, onReplay, request }) {
+export function RivalPanel({ active = true, instance, onReplay, request }) {
   const [episode, setEpisode] = useState(null);
   const [source, setSource] = useState("fleet");
   const [disrupted, setDisrupted] = useState(false);
@@ -107,9 +113,59 @@ export function RivalPanel({ active = true, onReplay, request }) {
     ? "Slot " + frame.slot + " · Turn " + frame.turn + " · Frame " + (index + 1) + "/" + frames.length
     : "Turn " + (frame?.step ?? 0) + " of " + last;
 
+  // Derive active planned path for single-vehicle frames
+  const plannedPath = useMemo(() => {
+    if (fleet || !frame) return null;
+    for (let i = index; i >= 0; i--) {
+      if (frames[i]?.plannedPath) return frames[i].plannedPath;
+    }
+    return null;
+  }, [fleet, frame, frames, index]);
+
+  const restart = useCallback(() => {
+    setIndex(0);
+    setPlaying(true);
+  }, []);
+
+  // Build HUD & Match End metadata for MapStage
+  const meta = useMemo(() => {
+    if (!frame) return null;
+    if (fleet) {
+      const m = episode.metrics;
+      const hud = [
+        { label: "Slot", value: "S" + frame.slot },
+        { label: "Turn", value: frame.turn },
+        { label: "Delivered", value: m.delivered + "/" + m.parcels, tone: "ok" },
+        { label: "Thefts", value: m.thefts, tone: m.thefts > 0 ? "bad" : undefined },
+      ];
+      const matchEnd = index === last ? {
+        title: "Day complete",
+        tone: m.onTimeRate >= 0.5 ? "ok" : "warn",
+        summary: percent.format(m.onTimeRate) + " on time · " + m.delivered + "/" + m.parcels + " delivered · " + m.thefts + " thefts",
+      } : null;
+      return { hud, matchEnd, plannedPath: null, onRestart: restart };
+    }
+    const delivered = popcount(frame.deliveredMask);
+    const carried = popcount(frame.carriedMask);
+    const slipRate = Math.min(instance.slipCap ?? 0.4, (instance.slipProbability ?? 0.25) + (instance.slipPerParcel ?? 0.03) * carried);
+    const thefts = frames.slice(0, index + 1).filter((f) => f.theft).length;
+    const hud = [
+      { label: "Turn", value: frame.step + "/" + last },
+      { label: "Stops", value: delivered + "/" + instance.stops.length, tone: delivered === instance.stops.length ? "ok" : undefined },
+      { label: "Slip", value: Math.round(slipRate * 100) + "%", tone: slipRate >= 0.35 ? "warn" : undefined },
+      { label: "Thefts", value: thefts, tone: thefts > 0 ? "bad" : undefined },
+    ];
+    const matchEnd = index === last && frame.done ? {
+      title: frame.outcome === "win" ? "Victory" : frame.outcome === "draw" ? "Draw" : "Defeat",
+      tone: frame.outcome === "win" ? "ok" : frame.outcome === "draw" ? "warn" : "bad",
+      summary: "Cost " + frame.cost + " · " + delivered + "/" + instance.stops.length + " stops · " + thefts + " thefts",
+    } : null;
+    return { hud, matchEnd, plannedPath, onRestart: restart };
+  }, [episode, fleet, frame, frames, index, instance, last, plannedPath, restart]);
+
   useEffect(() => () => activeRequest.current?.abort(), []);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
-  useEffect(() => { onReplay(frame); }, [frame, onReplay]);
+  useEffect(() => { onReplay(frame ? { frame, ...meta } : null); }, [frame, meta, onReplay]);
 
   useEffect(() => {
     if (!loading) { setElapsed(0); return; }

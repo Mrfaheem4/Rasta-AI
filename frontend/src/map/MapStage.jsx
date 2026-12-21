@@ -1,14 +1,32 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
-import { TILE, buildRisk, buildTerrain, mapPalette, terrainNames } from "./pixel.js";
+import { Maximize, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  TILE,
+  buildRisk,
+  buildTerrain,
+  drawDepot,
+  drawRival,
+  drawStop,
+  drawTunnel,
+  drawVan,
+  mapPalette,
+  terrainNames,
+} from "./pixel.js";
 
 const mono = '"JetBrains Mono", ui-monospace, monospace';
-const layerNames = [["routes", "Routes"], ["trails", "Trails"], ["tunnels", "Tunnels"], ["labels", "Labels"], ["risk", "Risk"]];
+const layerNames = [
+  ["routes", "Routes"],
+  ["search", "Search"],
+  ["trails", "Trails"],
+  ["tunnels", "Tunnels"],
+  ["labels", "Labels"],
+  ["risk", "Risk"],
+];
 
 function adjacent(a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) <= 1; }
 const centre = ([r, c]) => [(c + 0.5) * TILE - 0.5, (r + 0.5) * TILE - 0.5];
 
-function drawPath(ctx, path, color, pal, now) {
+function drawPath(ctx, path, color, pal, now, dashed = false) {
   const trace = () => {
     ctx.beginPath();
     path.forEach((cell, i) => {
@@ -17,6 +35,12 @@ function drawPath(ctx, path, color, pal, now) {
     });
   };
   ctx.lineCap = "round"; ctx.lineJoin = "round";
+  if (dashed) {
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.65; ctx.lineWidth = 2; trace(); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    return;
+  }
   ctx.strokeStyle = pal.routeCasing; ctx.lineWidth = 5.5; trace(); ctx.stroke();
   ctx.strokeStyle = color; ctx.lineWidth = 2.8; trace(); ctx.stroke();
   const phase = Math.floor(now / 180);
@@ -48,31 +72,78 @@ function entitiesOf(replay) {
       const index = seen.get(key) ?? 0; seen.set(key, index + 1);
       list.push({ id: "v" + van.id, kind: "van", n: van.id, cell: van.cell, slot: index, cargo: van.cargo });
     }
-  } else if (replay.agent) list.push({ id: "a", kind: "van", n: null, cell: replay.agent, slot: 0 });
+  } else if (replay.agent) list.push({ id: "a", kind: "van", n: null, cell: replay.agent, slot: 0, cargo: 0 });
   if (replay.rival) list.push({ id: "r", kind: "rival", cell: replay.rival, slot: 0 });
   return list;
 }
 
-export function MapStage({ instance, theme = "dark", routes = [], risk, replay, routeLabel }) {
+export function MapStage({
+  instance,
+  theme = "dark",
+  routes = [],
+  plannedPath,
+  expanded,
+  risk,
+  replay,
+  routeLabel,
+  hud,
+  matchEnd,
+  onRestartReplay,
+}) {
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
   const cam = useRef({ s: 1, x: 0, y: 0, user: false });
   const live = useRef({});
   const assets = useRef({});
-  const motion = useRef({ disp: new Map(), trail: new Map(), lastCell: new Map(), lastT: -1 });
-  const [layers, setLayers] = useState({ routes: true, trails: true, tunnels: true, labels: true, risk: true });
+  const motion = useRef({
+    disp: new Map(),
+    heading: new Map(),
+    trail: new Map(),
+    lastCell: new Map(),
+    lastT: -1,
+    popups: [],
+    expandStart: 0,
+    lastExpanded: null,
+  });
+  const [layers, setLayers] = useState({ routes: true, search: true, trails: true, tunnels: true, labels: true, risk: true });
   const [hover, setHover] = useState(null);
   const { rows, cols } = instance;
   const W = cols * TILE, H = rows * TILE;
 
-  live.current = { ...live.current, instance, theme, routes, risk, replay, layers };
+  live.current = { ...live.current, instance, theme, routes, plannedPath, expanded, risk, replay, layers };
 
   useEffect(() => { assets.current.terrain = buildTerrain(instance, theme); }, [instance, theme]);
   useEffect(() => { assets.current.risk = risk ? buildRisk(risk, rows, cols) : null; }, [risk, rows, cols]);
 
+  // Spawn canvas popups when replay events happen
+  useEffect(() => {
+    if (!replay) return;
+    const now = performance.now();
+    const list = motion.current.popups;
+    const push = (cell, text, color) => {
+      if (!cell) return;
+      list.push({ cell, text, color, born: now });
+      if (list.length > 14) list.shift();
+    };
+    if (replay.vans && Array.isArray(replay.events)) {
+      const vanMap = new Map(replay.vans.map((v) => [v.id, v.cell]));
+      for (const ev of replay.events) {
+        const cell = vanMap.get(ev.vehicle) ?? replay.rival;
+        if (ev.type === "delivered") push(cell, "+1 P" + ev.parcel, "#22c55e");
+        else if (ev.type === "theft") push(cell, "Stolen!", "#e5534b");
+        else if (ev.type === "blocked") push(cell, "Blocked", "#e5534b");
+        else if (ev.type === "slip") push(cell, "Slip", "#e5a93c");
+        else if (ev.type === "disruption") push(instance.start, ev.kind.replaceAll("_", " "), "#38bdf8");
+      }
+    } else {
+      if (replay.theft) push(replay.agent, "Stolen!", "#e5534b");
+      else if (replay.slipped) push(replay.agent, "Slip", "#e5a93c");
+    }
+  }, [replay, instance.start]);
+
   const fit = useCallback(() => {
     const box = wrapRef.current.getBoundingClientRect();
-    const topPad = 52, bottomPad = 34, sidePad = 24;
+    const topPad = 54, bottomPad = 34, sidePad = 24;
     const availW = Math.max(40, box.width - sidePad * 2);
     const availH = Math.max(40, box.height - topPad - bottomPad);
     const s = Math.max(0.2, Math.min(availW / W, availH / H));
@@ -110,7 +181,7 @@ export function MapStage({ instance, theme = "dark", routes = [], risk, replay, 
       raf = requestAnimationFrame(loop);
       const canvas = canvasRef.current;
       if (!canvas || !assets.current.terrain) return;
-      const { instance: inst, theme: th, routes: rts, replay: rep, layers: lay } = live.current;
+      const { instance: inst, theme: th, routes: rts, plannedPath: pPath, expanded: exp, replay: rep, layers: lay } = live.current;
       const pal = mapPalette(th);
       const ctx = canvas.getContext("2d");
       const dpr = window.devicePixelRatio || 1, c = cam.current;
@@ -118,11 +189,32 @@ export function MapStage({ instance, theme = "dark", routes = [], risk, replay, 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(dpr * c.s, 0, 0, dpr * c.s, dpr * c.x, dpr * c.y);
 
-      // Clean 1px frame around grid
       ctx.strokeStyle = pal.frame; ctx.lineWidth = 1.5;
       ctx.strokeRect(-1, -1, W + 1, H + 1);
       ctx.drawImage(assets.current.terrain, 0, 0);
       if (lay.risk && assets.current.risk) ctx.drawImage(assets.current.risk, 0, 0);
+
+      // Animated search expansion frontier
+      const m = motion.current;
+      if (exp !== m.lastExpanded) {
+        m.lastExpanded = exp;
+        m.expandStart = now;
+      }
+      if (lay.search && exp && exp.length > 0) {
+        const progress = Math.min(1, (now - m.expandStart) / 900);
+        const count = Math.ceil(exp.length * progress);
+        const headStart = Math.max(0, count - Math.max(12, Math.floor(exp.length * 0.08)));
+        ctx.fillStyle = pal.expand;
+        for (let i = 0; i < headStart; i++) {
+          const [r, col] = exp[i];
+          ctx.fillRect(col * TILE, r * TILE, TILE - 1, TILE - 1);
+        }
+        ctx.fillStyle = pal.expandHead;
+        for (let i = headStart; i < count; i++) {
+          const [r, col] = exp[i];
+          ctx.fillRect(col * TILE, r * TILE, TILE - 1, TILE - 1);
+        }
+      }
 
       // Tunnels
       if (lay.tunnels) {
@@ -130,29 +222,27 @@ export function MapStage({ instance, theme = "dark", routes = [], risk, replay, 
         inst.tunnels.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(...centre(a)); ctx.lineTo(...centre(b)); ctx.stroke(); });
         ctx.setLineDash([]); ctx.globalAlpha = 1;
       }
-      inst.tunnels.forEach((pair) => pair.forEach((cell) => {
-        const [x, y] = centre(cell);
-        ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2);
-        ctx.fillStyle = pal.tunnelBg; ctx.fill();
-        ctx.strokeStyle = pal.tunnel; ctx.lineWidth = 1.6; ctx.stroke();
-        ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2);
-        ctx.fillStyle = pal.tunnel; ctx.fill();
-      }));
+      inst.tunnels.forEach((pair) => pair.forEach((cell) => drawTunnel(ctx, ...centre(cell), pal, now)));
 
-      // Routes
+      // Planned path (single-vehicle Rival preview) & Routes
+      if (lay.routes && pPath && pPath.length > 1) drawPath(ctx, pPath, pal.route[0], pal, now, true);
       if (lay.routes) rts.forEach((path, i) => drawPath(ctx, path, pal.route[i % pal.route.length], pal, now));
 
-      // Replay trails & interpolation
-      const m = motion.current;
+      // Replay interpolation, headings & trails
       const entities = entitiesOf(rep);
       const t = rep ? (rep.slot ?? 0) * 1000 + (rep.turn ?? rep.step ?? 0) : -1;
-      if (!rep || t < m.lastT) { m.trail.clear(); m.lastCell.clear(); if (!rep) m.disp.clear(); }
+      if (!rep || t < m.lastT) {
+        m.trail.clear(); m.lastCell.clear(); m.popups = [];
+        if (!rep) { m.disp.clear(); m.heading.clear(); }
+      }
       m.lastT = t;
       for (const e of entities) {
         const tx = e.cell[1] + 0.5, ty = e.cell[0] + 0.5;
         let d = m.disp.get(e.id);
         if (!d || Math.hypot(d.x - tx, d.y - ty) > 6) { d = { x: tx, y: ty }; m.disp.set(e.id, d); }
-        d.x += (tx - d.x) * 0.22; d.y += (ty - d.y) * 0.22;
+        const dx = tx - d.x, dy = ty - d.y;
+        if (Math.hypot(dx, dy) > 0.05) m.heading.set(e.id, Math.atan2(dy, dx));
+        d.x += dx * 0.24; d.y += dy * 0.24;
         const key = e.cell.join(",");
         if (m.lastCell.get(e.id) !== key) {
           m.lastCell.set(e.id, key);
@@ -169,45 +259,48 @@ export function MapStage({ instance, theme = "dark", routes = [], risk, replay, 
         ctx.globalAlpha = 1;
       }
 
-      // Depot marker
+      // Depot & Stops (stops show checkmarks when delivered in single-vehicle mode!)
       const [dx, dy] = centre(inst.start);
-      ctx.fillStyle = pal.depotBg; ctx.fillRect(dx - 6.5, dy - 6.5, 13, 13);
-      ctx.font = `600 8.5px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = pal.depotInk; ctx.fillText("D", dx, dy + 0.4);
-      if (lay.labels) drawTag(ctx, "Depot", dx, dy - 13, pal);
+      drawDepot(ctx, dx, dy, pal, mono);
+      if (lay.labels) drawTag(ctx, "Depot", dx, dy - 14, pal);
 
-      // Delivery stops (1-6)
+      const deliveredMask = typeof rep?.deliveredMask === "number" ? rep.deliveredMask : 0;
       inst.stops.forEach((cell, i) => {
-        const [x, y] = centre(cell);
-        ctx.beginPath(); ctx.arc(x, y, 6.8, 0, Math.PI * 2);
-        ctx.fillStyle = pal.stopBg; ctx.fill();
-        ctx.strokeStyle = pal.routeCasing; ctx.lineWidth = 1.4; ctx.stroke();
-        ctx.font = `600 8.5px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillStyle = pal.stopInk; ctx.fillText(String(i + 1), x, y + 0.4);
+        const delivered = Boolean(deliveredMask & (1 << i));
+        drawStop(ctx, ...centre(cell), i, delivered, pal, mono);
       });
 
-      // Live entities (vans & rival)
+      // Live directional vans & rival interceptor
       for (const e of entities) {
         const d = m.disp.get(e.id);
         const ox = e.slot * 3, oy = e.slot * -2;
         const x = d.x * TILE - 0.5 + ox, y = d.y * TILE - 0.5 + oy;
         if (e.kind === "rival") {
-          ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 4);
-          ctx.fillStyle = pal.rival; ctx.fillRect(-5.5, -5.5, 11, 11);
-          ctx.strokeStyle = pal.routeCasing; ctx.lineWidth = 1.4; ctx.strokeRect(-5.5, -5.5, 11, 11);
-          ctx.restore();
-          ctx.font = `600 7.5px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillStyle = pal.rivalInk; ctx.fillText("R", x, y + 0.3);
+          drawRival(ctx, x, y, pal, mono);
           if (lay.labels) drawTag(ctx, "Rival", x, y - 14, pal);
         } else {
           const fill = pal.vanColors[(e.n ?? 0) % pal.vanColors.length];
-          ctx.beginPath(); ctx.arc(x, y, 6.8, 0, Math.PI * 2);
-          ctx.fillStyle = fill; ctx.fill();
-          ctx.strokeStyle = pal.routeCasing; ctx.lineWidth = 1.5; ctx.stroke();
-          ctx.font = `600 7px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillStyle = pal.vanInk; ctx.fillText(e.n === null ? "V" : "V" + e.n, x, y + 0.3);
+          drawVan(ctx, x, y, m.heading.get(e.id) ?? 0, fill, e.cargo, pal);
           if (lay.labels) drawTag(ctx, e.n === null ? "Van" : "V" + e.n, x, y - 13, pal);
         }
+      }
+
+      // Floating event pop-ups
+      m.popups = m.popups.filter((p) => now - p.born < 1300);
+      for (const p of m.popups) {
+        const age = (now - p.born) / 1300;
+        const [px, py] = centre(p.cell);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - age * age);
+        ctx.font = `600 8px ${mono}`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const tw = ctx.measureText(p.text).width + 8;
+        const fy = py - 12 - age * 18;
+        ctx.fillStyle = pal.labelBg;
+        ctx.fillRect(px - tw / 2, fy - 6, tw, 12);
+        ctx.fillStyle = p.color;
+        ctx.fillText(p.text, px, fy + 0.5);
+        ctx.restore();
       }
 
       // Hover cell outline
@@ -288,18 +381,50 @@ export function MapStage({ instance, theme = "dark", routes = [], risk, replay, 
         onLostPointerCapture={() => { drag.current = null; }}
         onPointerMove={onMove}
         onPointerLeave={() => { live.current.hoverCell = null; setHover(null); }} />
+
       <div className="stageLayers" role="group" aria-label="Map layers">
-        {layerNames.filter(([key]) => key !== "risk" || risk).map(([key, name]) => (
-          <button key={key} type="button" aria-pressed={layers[key]}
-            onClick={() => setLayers({ ...layers, [key]: !layers[key] })}>{name}</button>
-        ))}
+        {layerNames
+          .filter(([key]) => (key !== "risk" || risk) && (key !== "search" || (expanded && expanded.length > 0)))
+          .map(([key, name]) => (
+            <button key={key} type="button" aria-pressed={layers[key]}
+              onClick={() => setLayers({ ...layers, [key]: !layers[key] })}>{name}</button>
+          ))}
       </div>
+
+      {hud && (
+        <div className="matchHud" aria-label="Match HUD">
+          {hud.map((item) => (
+            <div key={item.label} className="hudCell">
+              <span>{item.label}</span>
+              <strong data-tone={item.tone}>{item.value}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {routes.length > 0 && !hud && (
+        <div className="stageRoute">{routeLabel ?? "Route"}</div>
+      )}
+
+      {matchEnd && (
+        <div className="matchBanner" role="status">
+          <div>
+            <strong className={"matchTitle " + matchEnd.tone}>{matchEnd.title}</strong>
+            <p className="muted">{matchEnd.summary}</p>
+          </div>
+          {onRestartReplay && (
+            <button type="button" className="primary" onClick={onRestartReplay}>
+              <RotateCcw size={13} /> Replay
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="stageZoom">
         <button type="button" aria-label="Zoom in" onClick={() => { const b = wrapRef.current.getBoundingClientRect(); zoomAt(1.3, b.width / 2, b.height / 2); }}><ZoomIn size={15} /></button>
         <button type="button" aria-label="Zoom out" onClick={() => { const b = wrapRef.current.getBoundingClientRect(); zoomAt(1 / 1.3, b.width / 2, b.height / 2); }}><ZoomOut size={15} /></button>
         <button type="button" aria-label="Fit map to view" onClick={fit}><Maximize size={15} /></button>
       </div>
-      {routes.length > 0 && <div className="stageRoute">{routeLabel ?? "Route"}</div>}
       <div className="stageHint">Scroll to zoom · drag to pan</div>
       {info && (
         <div className="tooltip" style={{ left: tipLeft, top: tipTop }}>

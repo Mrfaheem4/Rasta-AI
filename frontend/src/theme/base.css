@@ -335,6 +335,93 @@ button.planButton:hover:not(:disabled) {
   z-index: 2;
 }
 
+/* Live Match HUD & End-of-Match Overlay */
+.matchHud {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  z-index: 3;
+}
+
+.hudCell {
+  display: flex;
+  align-items: baseline;
+  gap: 0.38rem;
+  padding: 0.32rem 0.65rem;
+}
+
+.hudCell + .hudCell {
+  border-left: 1px solid var(--border);
+}
+
+.hudCell span {
+  font-size: 0.71rem;
+  color: var(--text-3);
+}
+
+.hudCell strong {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hudCell strong[data-tone="ok"] { color: var(--ok); }
+.hudCell strong[data-tone="warn"] { color: var(--warn); }
+.hudCell strong[data-tone="bad"] { color: var(--bad); }
+
+.matchBanner {
+  position: absolute;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 0.95rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  z-index: 4;
+  white-space: nowrap;
+}
+
+.matchBanner button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.72rem;
+  font-size: 0.78rem;
+}
+
+.matchTitle {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.matchTitle.ok { color: var(--ok); }
+.matchTitle.warn { color: var(--warn); }
+.matchTitle.bad { color: var(--bad); }
+
+.raceTable tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.optTag {
+  margin-left: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  color: var(--ok);
+  font-weight: 500;
+}
+
 .stageHint {
   position: absolute;
   left: 0.75rem;

@@ -58,17 +58,24 @@ function Dock({ mode, plan, risk, replay, instance, theme }) {
 export function App() {
   const [instance, setInstance] = useState(null);
   const [plan, setPlan] = useState(null);
+  const [raceRoutes, setRaceRoutes] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [mode, setMode] = useState("Route");
   const [riskView, setRiskView] = useState({});
-  const [replay, setReplay] = useState(null);
+  const [replayState, setReplayState] = useState(null);
   const [proposal, setProposal] = useState(null);
   const [online, setOnline] = useState(null);
   const [theme, setTheme] = useState(() => (localStorage.getItem("rasta-theme") === "light" ? "light" : "dark"));
   const activeRisk = mode === "Risk" ? riskView : {};
   const visiblePlan = mode === "Risk" ? activeRisk.route : plan;
   const visiblePath = visiblePlan?.found === false ? null : visiblePlan?.path;
+  const replay = replayState?.frame ?? null;
+  const activeRoutes = mode === "Rival"
+    ? []
+    : mode === "Route" && raceRoutes && raceRoutes.length > 0
+      ? raceRoutes
+      : visiblePath ? [visiblePath] : [];
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -124,10 +131,15 @@ export function App() {
           {loading && <p role="status" className="notice">Loading the delivery grid…</p>}
           {loadError && <div role="alert" className="notice">{loadError} <button type="button" onClick={loadInstance}>Retry</button></div>}
           {instance && <MapStage instance={instance} theme={theme}
-            routes={visiblePath && mode !== "Rival" ? [visiblePath] : []}
+            routes={activeRoutes}
+            plannedPath={mode === "Rival" ? replayState?.plannedPath : null}
+            expanded={mode === "Route" ? plan?.expanded : null}
             replay={mode === "Rival" ? replay : undefined}
+            hud={mode === "Rival" ? replayState?.hud : null}
+            matchEnd={mode === "Rival" ? replayState?.matchEnd : null}
+            onRestartReplay={replayState?.onRestart}
             risk={activeRisk.grid}
-            routeLabel={mode === "Risk" ? activeRisk.routeLabel : plan?.label ? plan.label + " route" : "A* route"} />}
+            routeLabel={mode === "Risk" ? activeRisk.routeLabel : raceRoutes?.length ? raceRoutes.length + " racing" : plan?.label ? plan.label + " route" : "A* route"} />}
           {instance?.demoNote && <p className="demoNote">{instance.demoNote}</p>}
         </main>
 
@@ -136,7 +148,7 @@ export function App() {
             {modes.map(({ key, Panel: ModePanel }) => (
               <div key={key} hidden={mode !== key}>
                 <ModePanel active={mode === key} instance={instance} plan={plan}
-                  onView={setRiskView} onReplay={setReplay} onPlan={setPlan}
+                  onView={setRiskView} onReplay={setReplayState} onPlan={setPlan} onRaceRoutes={setRaceRoutes}
                   proposal={proposal} clearProposal={() => setProposal(null)}
                   onSchedule={(result) => { setProposal(result); setMode("Schedule"); }} request={request} />
               </div>
