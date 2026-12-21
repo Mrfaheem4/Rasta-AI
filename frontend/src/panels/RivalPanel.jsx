@@ -56,14 +56,14 @@ function SingleVehicleDetails({ frame, frames, index }) {
   const outcomeClass = frame.outcome === "win" ? "ok" : frame.outcome === "draw" ? "warn" : "bad";
   return (
     <>
-      <div className="statusBanner">
+      <div className="statusRow">
         <span className="muted">Agent mode</span>
-        <span className="badge ai">{frame.mode ?? "plan"}</span>
+        <span className="monoTag">{frame.mode ?? "plan"}</span>
       </div>
       {frame.done && frame.outcome && (
-        <div className={"statusBanner " + outcomeClass}>
-          <strong>Match complete</strong>
-          <span className={"badge " + outcomeClass}>{frame.outcome}</span>
+        <div className="statusRow">
+          <span>Outcome</span>
+          <span className={"statusTag " + outcomeClass}>{frame.outcome}</span>
         </div>
       )}
       <dl className="replayStats">

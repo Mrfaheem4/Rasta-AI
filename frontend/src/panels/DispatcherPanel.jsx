@@ -9,9 +9,9 @@ function Turn({ entry, busy, confirm, onPlan, onSchedule }) {
     <article className="dispatchTurn">
       <div className="dispatchPrompt">{entry.text}</div>
       <div className="dispatchTurnHead">
-        {toolName && <span className="badge ai">{toolName}</span>}
+        {toolName && <span className="monoTag">{toolName}</span>}
         {ok !== null && (
-          <span className={"badge " + (ok ? "ok" : "bad")}>
+          <span className={"statusTag " + (ok ? "ok" : "bad")}>
             {ok ? "Accepted" : "Rejected"}
           </span>
         )}
@@ -115,6 +115,7 @@ export function DispatcherPanel({ request, onPlan, onSchedule }) {
 
   return (
     <section className="panel riskPanel">
+      <h3>Dispatcher</h3>
       <form className="dispatchForm" onSubmit={send}>
         <div className="routeChoices" role="group" aria-label="Dispatcher mode">
           <button type="button" aria-pressed={direct} disabled={busy} onClick={() => setDirect(true)}>Direct tools</button>
@@ -130,7 +131,7 @@ export function DispatcherPanel({ request, onPlan, onSchedule }) {
         {direct && (
           <label className="riskField">
             Tool action JSON
-            <textarea className="code" value={action} required onChange={(event) => setAction(event.target.value)} rows={6} />
+            <textarea className="code" value={action} required onChange={(event) => setAction(event.target.value)} rows={8} />
           </label>
         )}
 

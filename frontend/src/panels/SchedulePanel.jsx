@@ -74,9 +74,9 @@ export function SchedulePanel({ active = true, request, proposal, clearProposal 
   if (proposal) {
     return (
       <section className="panel">
-        <div className="statusBanner ok">
+        <div className="panelHead">
           <h3>Schedule repair proposal</h3>
-          <span className="badge ok">Proposed</span>
+          <span className="statusTag ok">Proposed</span>
         </div>
         <dl className="replayStats">
           <div><dt>Assigned</dt><dd>{proposal.assignments.length}</dd></div>
@@ -112,9 +112,9 @@ export function SchedulePanel({ active = true, request, proposal, clearProposal 
       {!data && !error && <p role="status" className="muted">Checking schedule feasibility…</p>}
       {data && (
         <>
-          <div className={"statusBanner " + badgeClass}>
+          <div className="statusRow">
             <span className="muted">CSP solver status</span>
-            <span className={"badge " + badgeClass}>{badgeText}</span>
+            <span className={"statusTag " + badgeClass}>{badgeText}</span>
           </div>
           <dl className="replayStats">
             <div><dt>Parcels</dt><dd>{data.parcels.length}</dd></div>

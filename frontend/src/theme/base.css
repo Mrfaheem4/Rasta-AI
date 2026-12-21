@@ -14,8 +14,7 @@ body,
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 13.5px;
-  line-height: 1.45;
-  color-scheme: dark;
+  line-height: 1.48;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -31,166 +30,160 @@ textarea {
   color: inherit;
 }
 
+/* Base Controls — flat, crisp 1px borders, no gradients or shadows */
 button {
   cursor: pointer;
   background: var(--surface-2);
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  padding: 0.45rem 0.72rem;
-  box-shadow: var(--btn-shadow);
-  transition: transform 90ms ease, background 120ms ease, border-color 120ms ease, color 120ms ease;
+  padding: 0.44rem 0.75rem;
+  font-weight: 500;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
 button:hover:not(:disabled) {
   background: var(--surface-3);
-  border-color: var(--accent);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
+  border-color: var(--text-3);
 }
 
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--agent);
+  outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 
-button:disabled {
+button:disabled,
+select:disabled,
+input:disabled,
+textarea:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: 0.42;
 }
 
 button.primary,
 button.planButton {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--frame-outer);
-  font-family: var(--font-display);
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  border-color: var(--cta-bg);
   font-weight: 600;
-  letter-spacing: 0.02em;
-  box-shadow: var(--primary-shadow);
-  padding: 0.56rem 0.95rem;
+  padding: 0.52rem 0.9rem;
 }
 
 button.primary:hover:not(:disabled),
 button.planButton:hover:not(:disabled) {
-  background: var(--accent-mid);
-  border-color: var(--frame-outer);
+  background: var(--cta-hover);
+  border-color: var(--cta-hover);
 }
 
-button.primary:active:not(:disabled),
-button.planButton:active:not(:disabled) {
-  transform: translateY(2px);
-}
-
-.px {
-  background: var(--surface-1);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--frame-shadow);
-}
-
-/* App Shell — full viewport, no page scroll on desktop */
+/* Full-viewport Flush Split-Pane Shell */
 .shell {
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr) auto auto;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg-glow), var(--bg);
+  background: var(--bg);
 }
 
-/* Top Bar */
+/* Top Navigation Bar */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0 0.85rem;
+  gap: 1rem;
+  padding: 0 1rem;
   background: var(--surface-1);
-  border-bottom: 2px solid var(--frame-mid);
+  border-bottom: 1px solid var(--border);
   z-index: 10;
 }
 
-.logo {
+.brandGroup {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.55rem;
   min-width: 0;
 }
 
-.logoMark {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  background:
-    linear-gradient(135deg, var(--agent) 0 46%, var(--tunnel) 46% 100%);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 255, 255, 0.35),
-    0 0 0 2px var(--frame-outer),
-    0 0 12px rgba(101, 177, 184, 0.4);
-  flex-shrink: 0;
-}
-
-.brand {
-  font-family: var(--font-display);
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  color: var(--agent);
-  line-height: 1;
-}
-
-.topbar h1 {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  color: var(--heading);
-  letter-spacing: 0.01em;
-  line-height: 1.15;
+.brandTitle {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--text);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+
+.brandSep {
+  color: var(--border-strong);
+  user-select: none;
+}
+
+.instanceId {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+/* Center Top-Bar Mode Tabs */
+.topNav {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 100%;
+}
+
+.topNav button {
+  position: relative;
+  height: 100%;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.topNav button:hover {
+  background: transparent;
+  color: var(--text);
+}
+
+.topNav button[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.topNav button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0;
+  height: 2px;
+  background: var(--text);
 }
 
 .topRight {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.65rem;
   flex-shrink: 0;
 }
 
-.chip {
+.apiState {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.58rem;
+  gap: 0.38rem;
   font-size: 0.76rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  border: 1px solid var(--hairline-strong);
   color: var(--text-2);
   white-space: nowrap;
 }
 
-.chip strong {
-  color: var(--text);
-  font-family: var(--font-mono);
-}
-
-.chip.static {
-  cursor: default;
-  box-shadow: none;
-}
-
-.chip[aria-pressed="true"] {
-  background: rgba(198, 243, 107, 0.14);
-  border-color: var(--agent);
-  color: var(--agent);
-}
-
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 99px;
   background: var(--text-3);
   display: inline-block;
@@ -198,63 +191,35 @@ button.planButton:active:not(:disabled) {
 
 .dot.ok {
   background: var(--ok);
-  box-shadow: 0 0 7px var(--ok);
 }
 
 .dot.bad {
   background: var(--bad);
-  box-shadow: 0 0 7px var(--bad);
 }
 
-/* Main Workspace: Rail + Map Stage + Inspector */
-.workspace {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) 390px;
-  gap: 0.65rem;
-  padding: 0.65rem;
-  min-height: 0;
-  overflow: hidden;
-}
-
-/* Left Navigation Rail */
-.rail {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.45rem 0.35rem;
-  background: var(--surface-1);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--frame-shadow);
-  overflow-y: auto;
-}
-
-.rail button {
-  display: flex;
-  flex-direction: column;
+.iconBtn {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  padding: 0.6rem 0.2rem;
+  gap: 0.35rem;
+  padding: 0.32rem 0.6rem;
+  font-size: 0.76rem;
   background: transparent;
-  border: 1px solid transparent;
-  box-shadow: none;
+  border: 1px solid var(--border);
   color: var(--text-2);
-  font-size: 0.68rem;
-  font-family: var(--font-display);
-  letter-spacing: 0.03em;
 }
 
-.rail button:hover {
+.iconBtn:hover:not(:disabled) {
   background: var(--surface-2);
   color: var(--text);
-  border-color: var(--hairline);
+  border-color: var(--border-strong);
 }
 
-.rail button[aria-pressed="true"] {
-  background: var(--surface-2);
-  border-color: var(--heading);
-  color: var(--heading);
-  box-shadow: inset 3px 0 0 var(--heading), 0 0 0 1px var(--frame-outer);
+/* Flush 2-Column Workspace: Map Stage | 1px Hairline | Inspector */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 384px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Map Stage */
@@ -264,19 +229,17 @@ button.planButton:active:not(:disabled) {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
 }
 
 .stage {
   position: relative;
   flex: 1;
   min-height: 0;
-  border-radius: var(--radius-lg);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(2, 92, 99, 0.28), rgba(4, 15, 22, 0.92) 72%);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--bg);
 }
 
 .stageCanvas {
@@ -293,21 +256,47 @@ button.planButton:active:not(:disabled) {
 
 .stageLayers {
   position: absolute;
-  top: 0.6rem;
-  left: 0.6rem;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  gap: 2px;
   z-index: 2;
+}
+
+.stageLayers button {
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 0.26rem 0.56rem;
+  font-size: 0.74rem;
+  color: var(--text-2);
+}
+
+.stageLayers button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.stageLayers button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 .stageZoom {
   position: absolute;
-  right: 0.6rem;
-  bottom: 0.6rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
   z-index: 2;
 }
 
@@ -317,29 +306,41 @@ button.planButton:active:not(:disabled) {
   padding: 0;
   display: grid;
   place-items: center;
-  background: rgba(11, 28, 36, 0.9);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--text-2);
+}
+
+.stageZoom button + button {
+  border-top: 1px solid var(--border);
+}
+
+.stageZoom button:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .stageRoute {
   position: absolute;
-  top: 0.6rem;
-  right: 0.6rem;
-  padding: 0.3rem 0.6rem;
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  color: var(--agent);
+  top: 0.75rem;
+  right: 0.75rem;
+  padding: 0.3rem 0.65rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text);
   z-index: 2;
 }
 
 .stageHint {
   position: absolute;
-  left: 0.65rem;
-  bottom: 0.6rem;
+  left: 0.75rem;
+  bottom: 0.75rem;
   font-size: 0.72rem;
   color: var(--text-3);
-  background: rgba(5, 17, 24, 0.72);
-  padding: 0.2rem 0.45rem;
-  border-radius: var(--radius-sm);
   pointer-events: none;
 }
 
@@ -348,17 +349,19 @@ button.planButton:active:not(:disabled) {
   z-index: 5;
   pointer-events: none;
   display: grid;
-  gap: 0.12rem;
-  min-width: 155px;
-  padding: 0.48rem 0.62rem;
-  font-size: 0.75rem;
+  gap: 0.14rem;
+  min-width: 164px;
+  padding: 0.55rem 0.7rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-size: 0.76rem;
 }
 
 .tooltip strong {
-  font-family: var(--font-display);
-  color: var(--heading);
+  font-weight: 600;
+  color: var(--text);
   text-transform: capitalize;
-  font-size: 0.85rem;
 }
 
 .tooltip span {
@@ -369,7 +372,10 @@ button.planButton:active:not(:disabled) {
 
 .notice {
   margin: auto;
-  padding: 1rem 1.25rem;
+  padding: 0.85rem 1.1rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -377,64 +383,51 @@ button.planButton:active:not(:disabled) {
 
 .demoNote {
   position: absolute;
-  bottom: 2.4rem;
-  left: 0.65rem;
-  padding: 0.3rem 0.6rem;
+  bottom: 2.3rem;
+  left: 0.75rem;
+  padding: 0.28rem 0.58rem;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   font-size: 0.74rem;
   color: var(--warn);
 }
 
-/* Right Inspector */
+/* Flush Right Inspector */
 .inspector {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-
-.inspectorHead {
-  padding: 0.75rem 0.95rem 0.65rem;
-  border-bottom: 1px solid var(--hairline);
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.inspectorHead h2 {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  color: var(--heading);
-  letter-spacing: 0.02em;
-}
-
-.inspectorHead p {
-  font-size: 0.78rem;
-  color: var(--text-2);
-  margin-top: 0.12rem;
+  background: var(--surface-1);
+  border-left: 1px solid var(--border);
 }
 
 .inspectorBody {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0.85rem 0.95rem 1rem;
+  padding: 1.15rem 1.15rem 1.4rem;
   scrollbar-width: thin;
-  scrollbar-color: var(--frame-mid) transparent;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
-/* Bottom Dock */
+/* Bottom Utility Dock (flush, 1px hairline top) */
 .dock {
-  margin: 0 0.65rem 0.45rem;
-  padding: 0.48rem 0.85rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.85rem;
+  gap: 1rem;
   flex-wrap: wrap;
+  padding: 0.48rem 1rem;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
 }
 
 .stats {
   display: flex;
   align-items: center;
-  gap: 1.15rem;
+  gap: 1.25rem;
   flex-wrap: wrap;
 }
 
@@ -445,17 +438,15 @@ button.planButton:active:not(:disabled) {
 }
 
 .stat span {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .stat strong {
   font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 0.98rem;
-  color: var(--agent);
+  font-weight: 500;
+  font-size: 0.84rem;
+  color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -463,7 +454,7 @@ button.planButton:active:not(:disabled) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.4rem 0.75rem;
+  gap: 0.4rem 0.85rem;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -474,23 +465,23 @@ button.planButton:active:not(:disabled) {
 .legend li {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.35rem;
   text-transform: capitalize;
 }
 
 .swatch {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 2px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid var(--border-strong);
   display: inline-block;
 }
 
 /* Group Stamp Bar */
 .stamp {
-  background: var(--surface-well);
-  border-top: 1px solid var(--hairline);
-  padding: 0.32rem 0.75rem;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 0.3rem 1rem;
   text-align: center;
   font-size: 0.71rem;
   color: var(--text-3);
@@ -499,17 +490,24 @@ button.planButton:active:not(:disabled) {
   text-overflow: ellipsis;
 }
 
-/* Panels shared styles */
+/* Panel Typography & Structure */
 .panel {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.9rem;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .panel h3 {
-  font-family: var(--font-display);
-  font-size: 0.96rem;
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--text);
-  letter-spacing: 0.02em;
 }
 
 .muted {
@@ -518,99 +516,104 @@ button.planButton:active:not(:disabled) {
 }
 
 .hint {
-  font-size: 0.78rem;
-  color: var(--warn);
-  background: rgba(255, 200, 97, 0.09);
-  border: 1px solid rgba(255, 200, 97, 0.28);
-  border-radius: var(--radius-sm);
-  padding: 0.45rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border-left: 2px solid var(--warn);
+  padding: 0.5rem 0.68rem;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 [role="alert"] {
   color: var(--bad);
-  background: rgba(255, 107, 122, 0.1);
-  border: 1px solid rgba(255, 107, 122, 0.32);
-  border-radius: var(--radius-sm);
-  padding: 0.55rem 0.65rem;
+  background: var(--bad-tint);
+  border: 1px solid rgba(229, 83, 75, 0.28);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.72rem;
   font-size: 0.82rem;
 }
 
 .riskPanel {
   display: grid;
-  gap: 0.75rem;
+  gap: 0.9rem;
 }
 
 .riskField {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.35rem;
   color: var(--text-2);
   font-size: 0.8rem;
+  font-weight: 500;
 }
 
 .riskField strong {
-  color: var(--agent);
+  color: var(--text);
   font-family: var(--font-mono);
+  font-weight: 500;
 }
 
 .riskField input[type="range"] {
   width: 100%;
-  accent-color: var(--agent);
+  accent-color: var(--text);
 }
 
 .riskField select,
 .riskField input[type="number"],
 .dispatchForm textarea {
   background: var(--surface-well);
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-sm);
-  padding: 0.44rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0.48rem 0.6rem;
   color: var(--text);
+  font-weight: 400;
 }
 
 .riskCheckbox {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   color: var(--text-2);
 }
 
 .riskCheckbox input {
-  accent-color: var(--agent);
+  accent-color: var(--text);
 }
 
+/* Segmented Controls */
 .routeChoices {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .routeChoices button {
   font-size: 0.78rem;
-  padding: 0.36rem 0.62rem;
+  padding: 0.36rem 0.65rem;
+  background: transparent;
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.routeChoices button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .routeChoices button[aria-pressed="true"] {
-  background: rgba(198, 243, 107, 0.15);
-  border-color: var(--agent);
-  color: var(--agent);
-}
-
-.riskField select:disabled,
-.riskField input:disabled,
-.riskCheckbox input:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  color: var(--text);
+  font-weight: 600;
 }
 
 .routeChoices button[aria-pressed="true"]:disabled {
-  opacity: 0.42;
-  border-color: var(--hairline);
+  background: transparent;
+  border-color: var(--border);
   color: var(--text-3);
-  background: var(--surface-2);
 }
 
-/* Stop Order Chips */
+/* Stop Order Sequence */
 .stopOrder {
   display: flex;
   flex-wrap: wrap;
@@ -629,72 +632,70 @@ button.planButton:active:not(:disabled) {
 
 .stopArrow {
   color: var(--text-3);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
 }
 
 .stopChip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 0.4rem;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.35rem;
   border-radius: var(--radius-sm);
-  background: rgba(255, 200, 97, 0.16);
-  border: 1px solid var(--stop);
-  color: var(--stop);
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
   font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 0.8rem;
+  font-weight: 500;
+  font-size: 0.76rem;
 }
 
 .stopChip.depot {
-  background: rgba(101, 177, 184, 0.18);
-  border-color: var(--tunnel);
-  color: var(--tunnel);
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+  color: var(--cta-ink);
+  font-weight: 600;
 }
 
-/* Metrics grid inside panels */
+/* Clean Hairline Key-Value Strip (replaces boxed card trios) */
 .replayStats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.45rem;
+  gap: 0.75rem 0.5rem;
   margin: 0;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
 
 .replayStats > div {
-  background: var(--surface-well);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  padding: 0.45rem 0.55rem;
+  display: grid;
+  gap: 0.15rem;
 }
 
 .replayStats dt {
   color: var(--text-3);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 0.74rem;
 }
 
 .replayStats dd {
-  margin: 0.12rem 0 0;
+  margin: 0;
   font-family: var(--font-mono);
-  font-weight: 700;
-  font-size: 1rem;
+  font-weight: 500;
+  font-size: 0.98rem;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .replayHeading {
-  margin: 0.25rem 0 0;
-  font-family: var(--font-display);
-  font-size: 0.82rem;
-  color: var(--heading);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
 }
 
-/* Risk table & scale */
+/* Risk table & flat scale */
 .routeCosts {
   border-collapse: collapse;
   width: 100%;
@@ -705,109 +706,99 @@ button.planButton:active:not(:disabled) {
 .routeCosts td,
 .routeCosts th {
   text-align: right;
-  padding: 0.48rem 0.35rem;
-  border-top: 1px solid var(--hairline);
+  padding: 0.5rem 0.35rem;
+  border-top: 1px solid var(--border);
 }
 
 .routeCosts th:first-child {
   text-align: left;
+  font-weight: 500;
   color: var(--text-2);
 }
 
 .routeCosts tr[data-selected="true"] th,
 .routeCosts tr[data-selected="true"] td {
-  color: var(--agent);
-  background: rgba(198, 243, 107, 0.06);
+  color: var(--text);
+  font-weight: 600;
+  background: var(--surface-2);
 }
 
 .riskScale {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 0.74rem;
 }
 
-.riskScale div {
+.riskScaleSteps {
   flex: 1;
-  height: 7px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #2384f0, #49e43a, #f43720);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 6px;
 }
 
-/* Schedule Gantt & status */
-.statusBanner {
+.riskScaleSteps span:nth-child(1) { background: #2563eb; border-radius: 2px 0 0 2px; }
+.riskScaleSteps span:nth-child(2) { background: #0d9488; }
+.riskScaleSteps span:nth-child(3) { background: #65a30d; }
+.riskScaleSteps span:nth-child(4) { background: #d97706; }
+.riskScaleSteps span:nth-child(5) { background: #dc2626; border-radius: 0 2px 2px 0; }
+
+/* Restrained Status Indicators (no glowing badges) */
+.statusRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.55rem 0.65rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline-strong);
-  background: var(--surface-well);
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.82rem;
 }
 
-.statusBanner.ok {
-  border-color: rgba(91, 227, 140, 0.45);
-}
-
-.statusBanner.warn {
-  border-color: rgba(255, 200, 97, 0.45);
-}
-
-.statusBanner.bad {
-  border-color: rgba(255, 107, 122, 0.45);
-}
-
-.badge {
+.statusTag {
   display: inline-flex;
   align-items: center;
-  padding: 0.14rem 0.48rem;
-  border-radius: var(--radius-sm);
-  font-family: var(--font-display);
-  font-size: 0.74rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: var(--surface-2);
-  border: 1px solid var(--hairline-strong);
+  gap: 0.38rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-2);
 }
 
-.badge.ok {
-  color: var(--ok);
-  border-color: var(--ok);
-  background: rgba(91, 227, 140, 0.12);
+.statusTag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--text-3);
 }
 
-.badge.warn {
-  color: var(--warn);
-  border-color: var(--warn);
-  background: rgba(255, 200, 97, 0.12);
+.statusTag.ok { color: var(--ok); }
+.statusTag.ok::before { background: var(--ok); }
+.statusTag.warn { color: var(--warn); }
+.statusTag.warn::before { background: var(--warn); }
+.statusTag.bad { color: var(--bad); }
+.statusTag.bad::before { background: var(--bad); }
+
+.monoTag {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-2);
 }
 
-.badge.bad {
-  color: var(--bad);
-  border-color: var(--bad);
-  background: rgba(255, 107, 122, 0.12);
-}
-
-.badge.ai {
-  color: var(--ai);
-  border-color: var(--ai);
-  background: rgba(167, 146, 255, 0.12);
-}
-
+/* Schedule Gantt */
 .parcelLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem 0.65rem;
-  font-size: 0.74rem;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.75rem;
   color: var(--text-2);
 }
 
 .scheduleScroll {
   overflow-x: auto;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--surface-well);
 }
 
@@ -819,8 +810,8 @@ button.planButton:active:not(:disabled) {
 
 .scheduleGrid td,
 .scheduleGrid th {
-  padding: 0.28rem 0.32rem;
-  border: 1px solid var(--hairline);
+  padding: 0.3rem 0.34rem;
+  border: 1px solid var(--border);
   min-width: 2.3rem;
   vertical-align: top;
 }
@@ -829,14 +820,14 @@ button.planButton:active:not(:disabled) {
   background: var(--surface-2);
   color: var(--text-2);
   font-family: var(--font-mono);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .scheduleGrid tbody th {
   position: sticky;
   left: 0;
   background: var(--surface-2);
-  color: var(--agent);
+  color: var(--text);
   font-family: var(--font-mono);
   z-index: 1;
 }
@@ -844,9 +835,9 @@ button.planButton:active:not(:disabled) {
 .parcelChip {
   display: inline-block;
   border-radius: 3px;
-  background: #234736;
-  color: #cdf5d8;
-  border: 1px solid #3c785a;
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
   padding: 0.08rem 0.28rem;
   margin: 0.08rem;
   font-family: var(--font-mono);
@@ -854,64 +845,68 @@ button.planButton:active:not(:disabled) {
 }
 
 .parcelChip[data-class="fragile"] {
-  background: #4e381f;
-  color: #ffe09e;
-  border-color: #8c6535;
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-color: rgba(229, 169, 60, 0.35);
 }
 
 .parcelChip[data-class="cold_chain"] {
-  background: #1f3c54;
-  color: #b5e4ff;
-  border-color: #3b6f99;
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--tunnel);
+  border-color: rgba(56, 189, 248, 0.35);
 }
 
 .scheduleDetails {
   font-size: 0.8rem;
-  background: var(--surface-well);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  padding: 0.5rem 0.65rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.65rem;
 }
 
 .scheduleDetails summary {
   cursor: pointer;
-  color: var(--warn);
+  color: var(--text-2);
   font-weight: 500;
+}
+
+.scheduleDetails summary:hover {
+  color: var(--text);
 }
 
 .chipWrap {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem;
-  margin-top: 0.45rem;
+  margin-top: 0.5rem;
 }
 
-/* Rival Event Feed & Transport */
+/* Rival Playback & Event Feed */
 .transportBar {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   flex-wrap: wrap;
 }
 
 .transportBar button {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  gap: 0.32rem;
   font-size: 0.78rem;
-  padding: 0.38rem 0.62rem;
+  padding: 0.38rem 0.65rem;
 }
 
 .disruptionList {
   display: grid;
-  gap: 0.3rem;
+  gap: 0.35rem;
 }
 
 .disruptionList button {
   text-align: left;
-  font-size: 0.76rem;
-  padding: 0.38rem 0.55rem;
-  border-left: 3px solid var(--ai);
+  font-size: 0.78rem;
+  padding: 0.42rem 0.6rem;
+  background: var(--surface-well);
+  border-color: var(--border);
+  border-left: 2px solid var(--warn);
 }
 
 .fleetEvents {
@@ -924,47 +919,46 @@ button.planButton:active:not(:disabled) {
 }
 
 .fleetEvents li {
-  padding: 0.34rem 0.52rem;
-  border-radius: var(--radius-sm);
+  padding: 0.36rem 0.55rem;
   background: var(--surface-well);
-  border-left: 3px solid var(--tunnel);
+  border-left: 2px solid var(--border-strong);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   color: var(--text-2);
 }
 
 .fleetEvents li[data-kind="theft"],
 .fleetEvents li[data-kind="blocked"] {
   border-left-color: var(--rival);
-  color: #ffd0d5;
+  color: var(--text);
 }
 
 .fleetEvents li[data-kind="delivered"] {
   border-left-color: var(--ok);
-  color: #d6fbe2;
+  color: var(--text);
 }
 
 .fleetEvents li[data-kind="slip"] {
   border-left-color: var(--warn);
-  color: #ffebc2;
 }
 
 .fleetEvents li[data-kind="disruption"] {
-  border-left-color: var(--ai);
-  color: #dfd7ff;
+  border-left-color: var(--tunnel);
+  color: var(--text);
 }
 
 .simLoader {
   display: grid;
-  gap: 0.4rem;
-  padding: 0.65rem;
-  border-radius: var(--radius-sm);
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-md);
   background: var(--surface-well);
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--border);
 }
 
 .simBar {
-  height: 6px;
+  height: 3px;
   border-radius: 2px;
-  background: var(--surface-2);
+  background: var(--surface-3);
   overflow: hidden;
   position: relative;
 }
@@ -973,9 +967,9 @@ button.planButton:active:not(:disabled) {
   content: "";
   position: absolute;
   inset: 0;
-  width: 38%;
-  background: linear-gradient(90deg, var(--tunnel), var(--agent));
-  animation: slideBar 1.2s ease-in-out infinite;
+  width: 35%;
+  background: var(--text);
+  animation: slideBar 1.15s ease-in-out infinite;
 }
 
 @keyframes slideBar {
@@ -983,15 +977,14 @@ button.planButton:active:not(:disabled) {
   100% { transform: translateX(300%); }
 }
 
-/* Dispatcher Chat */
+/* Dispatcher */
 .dispatchForm {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.65rem;
 }
 
 .dispatchForm textarea {
   resize: vertical;
-  font-family: var(--font-ui);
 }
 
 .dispatchForm textarea.code {
@@ -1002,27 +995,34 @@ button.planButton:active:not(:disabled) {
 .sampleStrip {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: 0.35rem;
 }
 
 .sampleStrip button {
-  font-size: 0.73rem;
-  padding: 0.28rem 0.5rem;
+  font-size: 0.74rem;
+  padding: 0.3rem 0.55rem;
   text-align: left;
+  background: transparent;
+  border-color: var(--border);
   color: var(--text-2);
+}
+
+.sampleStrip button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .dispatchThread {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.75rem;
 }
 
 .dispatchTurn {
   display: grid;
-  gap: 0.45rem;
-  padding: 0.65rem;
+  gap: 0.5rem;
+  padding: 0.75rem;
   background: var(--surface-well);
-  border: 1px solid var(--hairline-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 
@@ -1030,26 +1030,23 @@ button.planButton:active:not(:disabled) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.5rem;
   flex-wrap: wrap;
 }
 
 .dispatchPrompt {
   font-size: 0.82rem;
+  font-weight: 500;
   color: var(--text);
-  background: var(--surface-2);
-  padding: 0.42rem 0.58rem;
-  border-radius: var(--radius-sm);
-  border-left: 3px solid var(--heading);
 }
 
 .dispatchTurn pre {
-  margin: 0.3rem 0 0;
-  padding: 0.48rem;
+  margin: 0.35rem 0 0;
+  padding: 0.55rem;
   overflow: auto;
   max-height: 11rem;
   background: var(--bg);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -1064,25 +1061,17 @@ button.planButton:active:not(:disabled) {
 
 .confirmBox {
   display: grid;
-  gap: 0.4rem;
-  padding: 0.55rem;
+  gap: 0.45rem;
+  padding: 0.6rem;
   border-radius: var(--radius-sm);
-  background: rgba(255, 200, 97, 0.08);
-  border: 1px solid rgba(255, 200, 97, 0.4);
-}
-
-.validationAccepted {
-  color: var(--ok);
-}
-
-.validationRejected {
-  color: var(--bad);
+  background: var(--warn-tint);
+  border: 1px solid rgba(229, 169, 60, 0.3);
 }
 
 /* Responsive Breakpoints */
 @media (max-width: 1080px) {
   .workspace {
-    grid-template-columns: 64px minmax(0, 1fr) 330px;
+    grid-template-columns: minmax(0, 1fr) 340px;
   }
 }
 
@@ -1097,14 +1086,24 @@ button.planButton:active:not(:disabled) {
 
   .topbar {
     flex-wrap: wrap;
-    padding: 0.45rem 0.65rem;
-    gap: 0.45rem;
+    padding: 0.5rem 0.75rem;
+    gap: 0.5rem;
+    height: auto;
   }
 
-  .topRight {
+  .topNav {
+    order: 3;
     width: 100%;
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    height: auto;
+    overflow-x: auto;
+    border-top: 1px solid var(--border);
+    padding-top: 0.25rem;
+  }
+
+  .topNav button {
+    height: 36px;
+    flex: 1;
+    padding: 0 0.5rem;
   }
 
   .workspace {
@@ -1112,38 +1111,20 @@ button.planButton:active:not(:disabled) {
     overflow: visible;
   }
 
-  .rail {
-    flex-direction: row;
-    overflow-x: auto;
-    justify-content: space-between;
-    padding: 0.35rem;
-    min-width: 0;
-  }
-
-  .rail button {
-    flex: 1;
-    min-width: 54px;
-    padding: 0.42rem 0.2rem;
-  }
-
   .stagePane {
     height: 58vh;
     min-height: 340px;
-    min-width: 0;
   }
 
   .inspector {
+    border-left: none;
+    border-top: 1px solid var(--border);
     max-height: none;
-    min-width: 0;
-  }
-
-  .dock {
-    margin: 0 0.65rem 0.5rem;
   }
 
   .stamp {
     white-space: normal;
-    line-height: 1.3;
+    line-height: 1.35;
   }
 }
 
