@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 
 const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
@@ -24,35 +25,58 @@ function fleetEventLabel(event) {
 }
 
 function FleetDetails({ frame, metrics }) {
-  return <>
-    <h4 className="replayHeading">Day totals</h4>
-    <dl className="replayStats">
-      <div><dt>On time</dt><dd>{percent.format(metrics.onTimeRate)}</dd></div>
-      <div><dt>Delivered</dt><dd>{metrics.delivered} / {metrics.parcels}</dd></div>
-      <div><dt>Route cost</dt><dd>{number.format(metrics.totalCost)}</dd></div>
-      <div><dt>Thefts</dt><dd>{metrics.thefts}</dd></div>
-      <div><dt>Rival blocks</dt><dd>{metrics.rivalBlocks}</dd></div>
-      <div><dt>Replans</dt><dd>{metrics.replans}</dd></div>
-      {metrics.deferred > 0 && <div><dt>Deferred</dt><dd>{metrics.deferred}</dd></div>}
-    </dl>
-    <h4 className="replayHeading">Events on this frame</h4>
-    {frame.events.length > 0 ? <ul className="fleetEvents">
-      {frame.events.map((event, index) => <li key={index}>{fleetEventLabel(event)}</li>)}
-    </ul> : <p className="muted">No events on this frame.</p>}
-  </>;
+  return (
+    <>
+      <h4 className="replayHeading">Day scoreboard</h4>
+      <dl className="replayStats">
+        <div><dt>On time</dt><dd>{percent.format(metrics.onTimeRate)}</dd></div>
+        <div><dt>Delivered</dt><dd>{metrics.delivered}/{metrics.parcels}</dd></div>
+        <div><dt>Cost</dt><dd>{number.format(metrics.totalCost)}</dd></div>
+        <div><dt>Thefts</dt><dd>{metrics.thefts}</dd></div>
+        <div><dt>Blocks</dt><dd>{metrics.rivalBlocks}</dd></div>
+        <div><dt>Replans</dt><dd>{metrics.replans}</dd></div>
+        {metrics.deferred > 0 && <div><dt>Deferred</dt><dd>{metrics.deferred}</dd></div>}
+      </dl>
+      <h4 className="replayHeading">Event feed</h4>
+      {frame.events.length > 0 ? (
+        <ul className="fleetEvents">
+          {frame.events.map((event, index) => (
+            <li key={index} data-kind={event.type}>{fleetEventLabel(event)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No events on this frame.</p>
+      )}
+    </>
+  );
 }
 
 function SingleVehicleDetails({ frame, frames, index }) {
   const played = frames.slice(0, index + 1);
-  return <>
-    <dl className="replayStats">
-      <div><dt>Cost</dt><dd>{frame.cost}</dd></div>
-      <div><dt>Slips</dt><dd>{played.filter((item) => item.slipped).length}</dd></div>
-      <div><dt>Thefts</dt><dd>{played.filter((item) => item.theft).length}</dd></div>
-    </dl>
-    <p>{[frame.action, frame.slipped && "Slip", frame.theft && "Theft", frame.done && frame.outcome]
-      .filter(Boolean).join(" · ") || "Ready to play."}</p>
-  </>;
+  const outcomeClass = frame.outcome === "win" ? "ok" : frame.outcome === "draw" ? "warn" : "bad";
+  return (
+    <>
+      <div className="statusBanner">
+        <span className="muted">Agent mode</span>
+        <span className="badge ai">{frame.mode ?? "plan"}</span>
+      </div>
+      {frame.done && frame.outcome && (
+        <div className={"statusBanner " + outcomeClass}>
+          <strong>Match complete</strong>
+          <span className={"badge " + outcomeClass}>{frame.outcome}</span>
+        </div>
+      )}
+      <dl className="replayStats">
+        <div><dt>Cost</dt><dd>{frame.cost}</dd></div>
+        <div><dt>Slips</dt><dd>{played.filter((item) => item.slipped).length}</dd></div>
+        <div><dt>Thefts</dt><dd>{played.filter((item) => item.theft).length}</dd></div>
+      </dl>
+      <p className="muted">
+        {[frame.action && "Move: " + frame.action, frame.slipped && "Slipped", frame.theft && "Theft!", frame.done && frame.outcome]
+          .filter(Boolean).join(" · ") || "Ready to play."}
+      </p>
+    </>
+  );
 }
 
 export function RivalPanel({ onReplay, request }) {
@@ -65,6 +89,7 @@ export function RivalPanel({ onReplay, request }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const activeRequest = useRef(null);
@@ -79,11 +104,18 @@ export function RivalPanel({ onReplay, request }) {
     : [];
   const running = playing && index < last;
   const positionLabel = fleet && frame
-    ? "Slot " + frame.slot + " · Turn " + frame.turn + " · Frame " + (index + 1) + " of " + frames.length
+    ? "Slot " + frame.slot + " · Turn " + frame.turn + " · Frame " + (index + 1) + "/" + frames.length
     : "Turn " + (frame?.step ?? 0) + " of " + last;
 
   useEffect(() => () => activeRequest.current?.abort(), []);
   useEffect(() => { onReplay(frame); }, [frame, onReplay]);
+
+  useEffect(() => {
+    if (!loading) { setElapsed(0); return; }
+    const start = Date.now();
+    const id = setInterval(() => setElapsed(((Date.now() - start) / 1000).toFixed(1)), 200);
+    return () => clearInterval(id);
+  }, [loading]);
 
   useEffect(() => {
     if (!running) return;
@@ -133,7 +165,7 @@ export function RivalPanel({ onReplay, request }) {
 
   return (
     <section className="panel riskPanel">
-      <h3>Rival replay</h3>
+      <h3>Match setup</h3>
       <label className="riskField">
         Replay source
         <select value={source} onChange={(event) => { resetReplay(); setSource(event.target.value); }}>
@@ -141,73 +173,102 @@ export function RivalPanel({ onReplay, request }) {
           <option value="single">Single vehicle</option>
         </select>
       </label>
-      {fleet ? <label className="riskField">
-        Dispatch method
-        <select value={scheduler} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setScheduler(event.target.value);
-        }}>
-          <option value="roundRobin">Round-robin baseline</option>
-          <option value="csp">CSP schedule</option>
-        </select>
-      </label> : <label className="riskField">
-        Rival policy
-        <select value={rival} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setRival(event.target.value);
-        }}>
-          <option value="blocker">Blocker</option>
-          <option value="passive">Passive</option>
-        </select>
-      </label>}
-      {fleet && <label className="riskField">
-        Day scenario
-        <select value={disrupted ? "disrupted" : "normal"} disabled={loading} onChange={(event) => {
-          resetReplay();
-          setDisrupted(event.target.value === "disrupted");
-        }}>
-          <option value="normal">Normal day</option>
-          <option value="disrupted">Disrupted day</option>
-        </select>
-      </label>}
-      <button type="button" disabled={loading} onClick={loadEpisode}>
-        {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
-      </button>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-      {frame && <>
-        <div className="routeChoices" aria-label="Playback controls" role="group">
-          <button type="button" onClick={() => {
-            if (index === last) setIndex(0);
-            setPlaying(!running);
-          }}>{running ? "Pause" : index === last ? "Replay" : "Play"}</button>
-          <button type="button" disabled={index === last} onClick={() => {
-            setPlaying(false);
-            setIndex(index + 1);
-          }}>Step</button>
-        </div>
-        <label className="riskField">Playback speed
-          <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
-            <option value="1">1×</option><option value="2">2×</option><option value="4">4×</option>
+
+      {fleet ? (
+        <label className="riskField">
+          Dispatch method
+          <select value={scheduler} disabled={loading} onChange={(event) => { resetReplay(); setScheduler(event.target.value); }}>
+            <option value="roundRobin">Round-robin baseline</option>
+            <option value="csp">CSP schedule</option>
           </select>
         </label>
-        <label className="riskField">{positionLabel}
-          <input type="range" min="0" max={last} value={index} onChange={(event) => {
-            setPlaying(false);
-            setIndex(Number(event.target.value));
-          }} />
+      ) : (
+        <label className="riskField">
+          Rival policy
+          <select value={rival} disabled={loading} onChange={(event) => { resetReplay(); setRival(event.target.value); }}>
+            <option value="blocker">Blocker</option>
+            <option value="passive">Passive</option>
+          </select>
         </label>
-        {disruptionFrames.length > 0 && <nav aria-label="Disruption timeline">
-          {disruptionFrames.map(({ frameIndex, slot, event }) => (
-            <button key={frameIndex} type="button" onClick={() => {
+      )}
+
+      {fleet && (
+        <label className="riskField">
+          Day scenario
+          <select value={disrupted ? "disrupted" : "normal"} disabled={loading} onChange={(event) => {
+            resetReplay();
+            setDisrupted(event.target.value === "disrupted");
+          }}>
+            <option value="normal">Normal day</option>
+            <option value="disrupted">Disrupted day</option>
+          </select>
+        </label>
+      )}
+
+      <button type="button" className="primary" disabled={loading} onClick={loadEpisode}>
+        {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
+      </button>
+
+      {loading && (
+        <div className="simLoader" role="status">
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.78rem" }}>
+            <span>Running simulation…</span>
+            <strong>{elapsed}s</strong>
+          </div>
+          <div className="simBar" />
+        </div>
+      )}
+
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status" className="hint">{notice}</p>}
+
+      {frame && (
+        <>
+          <div className="transportBar" aria-label="Playback controls" role="group">
+            <button type="button" className="primary" onClick={() => {
+              if (index === last) setIndex(0);
+              setPlaying(!running);
+            }}>
+              {running ? <Pause size={14} /> : index === last ? <RotateCcw size={14} /> : <Play size={14} />}
+              {running ? "Pause" : index === last ? "Replay" : "Play"}
+            </button>
+            <button type="button" disabled={index === last} onClick={() => { setPlaying(false); setIndex(index + 1); }}>
+              <SkipForward size={14} /> Step
+            </button>
+            <div className="routeChoices" role="group" aria-label="Playback speed" style={{ marginLeft: "auto" }}>
+              {[1, 2, 4].map((rate) => (
+                <button key={rate} type="button" aria-pressed={speed === rate} onClick={() => setSpeed(rate)}>
+                  {rate}×
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="riskField">
+            <span>{positionLabel}</span>
+            <input type="range" min="0" max={last} value={index} onChange={(event) => {
               setPlaying(false);
-              setIndex(frameIndex);
-            }}>Slot {slot} · {fleetEventLabel(event)}</button>
-          ))}
-        </nav>}
-        {fleet ? <FleetDetails frame={frame} metrics={episode.metrics} />
-          : <SingleVehicleDetails frame={frame} frames={frames} index={index} />}
-      </>}
+              setIndex(Number(event.target.value));
+            }} />
+          </label>
+
+          {disruptionFrames.length > 0 && (
+            <>
+              <h4 className="replayHeading">Disruptions</h4>
+              <nav className="disruptionList" aria-label="Disruption timeline">
+                {disruptionFrames.map(({ frameIndex, slot, event }) => (
+                  <button key={frameIndex} type="button" onClick={() => { setPlaying(false); setIndex(frameIndex); }}>
+                    Slot {slot} · {fleetEventLabel(event)}
+                  </button>
+                ))}
+              </nav>
+            </>
+          )}
+
+          {fleet ? <FleetDetails frame={frame} metrics={episode.metrics} />
+            : <SingleVehicleDetails frame={frame} frames={frames} index={index} />}
+        </>
+      )}
     </section>
   );
 }

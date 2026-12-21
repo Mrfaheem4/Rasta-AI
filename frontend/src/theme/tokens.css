@@ -1,0 +1,110 @@
+/* Glade Ops (default) — inspired by Echoes of the Glade */
+:root,
+[data-theme="glade"] {
+  --font-ui: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Pixelify Sans", "Inter", monospace;
+  --font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+
+  /* Deep forest-night surfaces with teal glow */
+  --bg: #051118;
+  --bg-glow: radial-gradient(ellipse 68% 58% at 48% 36%, rgba(1, 78, 86, 0.34), rgba(0, 16, 27, 0.96) 72%);
+  --surface-1: #0b1c24;
+  --surface-2: #122832;
+  --surface-3: #193642;
+  --surface-well: #07131a;
+
+  /* Teal-trimmed pixel frame palette */
+  --frame-outer: #1a1921;
+  --frame-mid: #405d4f;
+  --frame-hi: #47877a;
+  --hairline: #28464a;
+  --hairline-strong: #47877a;
+
+  /* Typography */
+  --text: #eef3ed;
+  --text-2: #b4c8c5;
+  --text-3: #7d9b98;
+
+  /* Semantic accents */
+  --accent: #e5caaa;
+  --accent-mid: #d5b180;
+  --accent-deep: #8e6644;
+  --accent-ink: #1b1a20;
+  --heading: #e4b274;
+  --agent: #c6f36b;
+  --rival: #ff6b7a;
+  --tunnel: #65b1b8;
+  --stop: #ffc861;
+  --ai: #a792ff;
+  --ok: #5be38c;
+  --warn: #ffc861;
+  --bad: #ff7e8b;
+
+  /* Geometry & depth */
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --frame-shadow:
+    inset 0 2px 0 0 var(--frame-hi),
+    inset 0 -2px 0 0 #263a35,
+    inset 2px 0 0 0 var(--frame-mid),
+    inset -2px 0 0 0 var(--frame-mid),
+    0 0 0 2px var(--frame-outer),
+    0 4px 0 0 rgba(0, 0, 0, 0.5);
+  --btn-shadow:
+    inset 0 2px 0 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 0 0 rgba(0, 0, 0, 0.35),
+    0 2px 0 0 var(--frame-outer);
+  --primary-shadow:
+    inset 0 2px 0 0 #f6e4ca,
+    inset 0 -3px 0 0 var(--accent-deep),
+    0 2px 0 0 var(--frame-outer);
+}
+
+/* Classic Mission Control fallback */
+[data-theme="classic"] {
+  --font-ui: "Inter", system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Consolas", monospace;
+
+  --bg: #080a0c;
+  --bg-glow: radial-gradient(ellipse 65% 55% at 48% 40%, rgba(28, 44, 46, 0.25), rgba(8, 10, 12, 1) 75%);
+  --surface-1: #0f1215;
+  --surface-2: #161a1e;
+  --surface-3: #1e242a;
+  --surface-well: #090b0d;
+
+  --frame-outer: #080a0c;
+  --frame-mid: #232930;
+  --frame-hi: #2f3740;
+  --hairline: #232930;
+  --hairline-strong: #37414b;
+
+  --text: #edf1f4;
+  --text-2: #9ea8b2;
+  --text-3: #6c7680;
+
+  --accent: #c6f36b;
+  --accent-mid: #a8dd47;
+  --accent-deep: #6a9422;
+  --accent-ink: #0f150a;
+  --heading: #edf1f4;
+  --agent: #c6f36b;
+  --rival: #ff5d6c;
+  --tunnel: #56c2ff;
+  --stop: #ffc861;
+  --ai: #9c88ff;
+  --ok: #4ade80;
+  --warn: #ffb547;
+  --bad: #ff6b7a;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --frame-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+    0 0 0 1px var(--hairline),
+    0 8px 24px rgba(0, 0, 0, 0.32);
+  --btn-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  --primary-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+}
