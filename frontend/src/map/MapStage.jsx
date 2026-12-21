@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, ZoomIn, ZoomOut } from "lucide-react";
 import { TILE, buildRisk, buildTerrain, courierSprite, depotSprite, slimeSprite, terrainNames, vanColors } from "./pixel.js";
 
-const routeColors = ["#c6f36b", "#ffd189", "#fa99ca", "#8adcf9", "#b3a4ff"];
+const routeColors = ["#7ad68e", "#f0c467", "#6ec4cf", "#e66873", "#c4a3ff"];
 const font = '"Pixelify Sans", "Inter", monospace';
+const mono = 'ui-monospace, "Cascadia Mono", Consolas, monospace';
 const layerNames = [["routes", "Routes"], ["trails", "Trails"], ["tunnels", "Tunnels"], ["labels", "Labels"], ["risk", "Risk"]];
 
 function adjacent(a, b) { return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) <= 1; }
@@ -18,20 +19,24 @@ function drawPath(ctx, path, color, now) {
     });
   };
   ctx.lineCap = "square"; ctx.lineJoin = "round";
-  ctx.strokeStyle = "rgba(8,14,12,.85)"; ctx.lineWidth = 6; trace(); ctx.stroke();
+  ctx.strokeStyle = "#0a1216"; ctx.lineWidth = 6; trace(); ctx.stroke();
   ctx.strokeStyle = color; ctx.lineWidth = 3; trace(); ctx.stroke();
-  const phase = Math.floor(now / 140);
-  ctx.fillStyle = "#fff";
+  const phase = Math.floor(now / 160);
+  ctx.fillStyle = "#edf2ee";
   path.forEach((cell, i) => {
-    if ((i - phase) % 4 !== 0 || i === 0 || !adjacent(path[i - 1], cell)) return;
+    if ((i - phase) % 5 !== 0 || i === 0 || !adjacent(path[i - 1], cell)) return;
     const [x, y] = centre(cell); ctx.fillRect(x - 1, y - 1, 2, 2);
   });
 }
 
-function label(ctx, text, x, y, color = "#fff", size = 7) {
-  ctx.font = `600 ${size}px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(8,14,12,.95)"; ctx.strokeText(text, x, y);
-  ctx.fillStyle = color; ctx.fillText(text, x, y);
+function drawTag(ctx, text, x, y, color = "#edf2ee") {
+  ctx.font = `600 6.5px ${mono}`;
+  const w = ctx.measureText(text).width + 6;
+  ctx.fillStyle = "rgba(10, 18, 22, 0.9)";
+  ctx.fillRect(x - w / 2, y - 5, w, 10);
+  ctx.fillStyle = color;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 0.3);
 }
 
 function entitiesOf(replay) {
@@ -44,7 +49,7 @@ function entitiesOf(replay) {
       const index = seen.get(key) ?? 0; seen.set(key, index + 1);
       list.push({ id: "v" + van.id, kind: "van", n: van.id, cell: van.cell, slot: index, cargo: van.cargo });
     }
-  } else if (replay.agent) list.push({ id: "a", kind: "van", n: null, cell: replay.agent, slot: 0 });
+  } else if (replay.agent) list.push({ id: "a", kind: "van", n: null, cell: replay.agent, slot: 0, cargo: 0 });
   if (replay.rival) list.push({ id: "r", kind: "rival", cell: replay.rival, slot: 0 });
   return list;
 }
@@ -55,7 +60,7 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
   const cam = useRef({ s: 1, x: 0, y: 0, user: false });
   const live = useRef({});
   const assets = useRef({});
-  const motion = useRef({ disp: new Map(), trail: new Map(), lastCell: new Map(), lastT: -1 });
+  const motion = useRef({ disp: new Map(), trail: new Map(), lastCell: new Map(), lastT: -1, popups: [] });
   const [layers, setLayers] = useState({ routes: true, trails: true, tunnels: true, labels: true, risk: true });
   const [hover, setHover] = useState(null);
   const { rows, cols } = instance;
@@ -67,9 +72,34 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
   useEffect(() => { assets.current.risk = risk ? buildRisk(risk, rows, cols) : null; }, [risk, rows, cols]);
   useEffect(() => { void document.fonts?.load(`600 8px "Pixelify Sans"`); }, []);
 
+  // Spawn floating pixel event pop-ups on Rival events
+  useEffect(() => {
+    if (!replay) return;
+    const now = performance.now();
+    const list = motion.current.popups;
+    const push = (cell, text, color) => {
+      if (!cell) return;
+      list.push({ cell, text, color, born: now });
+      if (list.length > 14) list.shift();
+    };
+    if (replay.vans && Array.isArray(replay.events)) {
+      const vanMap = new Map(replay.vans.map((v) => [v.id, v.cell]));
+      for (const ev of replay.events) {
+        const cell = vanMap.get(ev.vehicle) ?? replay.rival;
+        if (ev.type === "delivered") push(cell, "+1 P" + ev.parcel, "#7ad68e");
+        else if (ev.type === "theft") push(cell, "Stolen!", "#e66873");
+        else if (ev.type === "blocked") push(cell, "Blocked", "#e66873");
+        else if (ev.type === "slip") push(cell, "Slip", "#f0c467");
+      }
+    } else {
+      if (replay.theft) push(replay.agent, "Stolen!", "#e66873");
+      else if (replay.slipped) push(replay.agent, "Slip", "#f0c467");
+    }
+  }, [replay]);
+
   const fit = useCallback(() => {
     const box = wrapRef.current.getBoundingClientRect();
-    const topPad = 48, bottomPad = 32, sidePad = 24;
+    const topPad = 52, bottomPad = 34, sidePad = 30;
     const availW = Math.max(40, box.width - sidePad * 2);
     const availH = Math.max(40, box.height - topPad - bottomPad);
     const s = Math.max(0.2, Math.min(availW / W, availH / H));
@@ -115,38 +145,52 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
       ctx.setTransform(dpr * c.s, 0, 0, dpr * c.s, dpr * c.x, dpr * c.y);
       ctx.imageSmoothingEnabled = false;
 
-      ctx.fillStyle = "#1a1921"; ctx.fillRect(-7, -7, W + 14, H + 14);
-      ctx.fillStyle = "#405d4f"; ctx.fillRect(-5, -5, W + 10, H + 10);
-      ctx.fillStyle = "#47877a"; ctx.fillRect(-5, -5, W + 10, 1.5);
-      ctx.fillStyle = "#1a1921"; ctx.fillRect(-2, -2, W + 4, H + 4);
+      // Crisp 2px pixel-art border frame
+      ctx.fillStyle = "#060b0e"; ctx.fillRect(-5, -5, W + 10, H + 10);
+      ctx.fillStyle = "#2f4d4b"; ctx.fillRect(-3, -3, W + 6, H + 6);
+      ctx.fillStyle = "#0a1216"; ctx.fillRect(-1, -1, W + 2, H + 2);
       ctx.drawImage(assets.current.terrain, 0, 0);
+
+      // Clean coordinate ticks (0, 5, 10...)
+      ctx.font = `500 6.5px ${mono}`;
+      ctx.fillStyle = "#5c7a78";
+      ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      for (let col = 0; col < inst.cols; col += 5) ctx.fillText(String(col), (col + 0.5) * TILE, -7);
+      ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      for (let row = 0; row < inst.rows; row += 5) ctx.fillText(String(row), -8, (row + 0.5) * TILE);
+
       if (lay.risk && assets.current.risk) ctx.drawImage(assets.current.risk, 0, 0);
 
-      const pulse = 0.5 + 0.5 * Math.sin(now / 380);
+      // Tunnels (subtle dashed links + stone rune portals)
+      const pulse = 0.5 + 0.5 * Math.sin(now / 420);
       if (lay.tunnels) {
-        ctx.setLineDash([2, 4]); ctx.strokeStyle = "rgba(101,177,184,.35)"; ctx.lineWidth = 1;
+        ctx.setLineDash([2, 5]); ctx.strokeStyle = "rgba(110, 196, 207, 0.32)"; ctx.lineWidth = 1;
         inst.tunnels.forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(...centre(a)); ctx.lineTo(...centre(b)); ctx.stroke(); });
         ctx.setLineDash([]);
       }
       inst.tunnels.forEach((pair) => pair.forEach((cell) => {
-        const [x, y] = centre(cell), r = 5 + pulse * 1.5;
-        ctx.fillStyle = "rgba(14,30,40,.9)"; ctx.fillRect(x - 6, y - 6, 12, 12);
-        ctx.strokeStyle = `rgba(101,177,184,${0.6 + pulse * 0.4})`; ctx.lineWidth = 1.5; ctx.strokeRect(x - r + 0.5, y - r + 0.5, 2 * r - 1, 2 * r - 1);
-        ctx.fillStyle = "#a6f2e4"; ctx.fillRect(x - 1, y - 1, 2, 2);
+        const [x, y] = centre(cell);
+        ctx.fillStyle = "#0c1c24"; ctx.fillRect(x - 6, y - 6, 12, 12);
+        ctx.strokeStyle = "#6ec4cf"; ctx.lineWidth = 1.4;
+        ctx.strokeRect(x - 5.5, y - 5.5, 11, 11);
+        ctx.fillStyle = pulse > 0.5 ? "#a6ecf0" : "#6ec4cf";
+        ctx.fillRect(x - 2, y - 2, 4, 4);
       }));
 
+      // Routes
       if (lay.routes) rts.forEach((path, i) => drawPath(ctx, path, routeColors[i % routeColors.length], now));
 
+      // Replay interpolation & trails
       const m = motion.current;
       const entities = entitiesOf(rep);
       const t = rep ? (rep.slot ?? 0) * 1000 + (rep.turn ?? rep.step ?? 0) : -1;
-      if (!rep || t < m.lastT) { m.trail.clear(); m.lastCell.clear(); if (!rep) m.disp.clear(); }
+      if (!rep || t < m.lastT) { m.trail.clear(); m.lastCell.clear(); m.popups = []; if (!rep) m.disp.clear(); }
       m.lastT = t;
       for (const e of entities) {
         const tx = e.cell[1] + 0.5, ty = e.cell[0] + 0.5;
         let d = m.disp.get(e.id);
         if (!d || Math.hypot(d.x - tx, d.y - ty) > 6) { d = { x: tx, y: ty }; m.disp.set(e.id, d); }
-        d.x += (tx - d.x) * 0.2; d.y += (ty - d.y) * 0.2;
+        d.x += (tx - d.x) * 0.22; d.y += (ty - d.y) * 0.22;
         const key = e.cell.join(",");
         if (m.lastCell.get(e.id) !== key) {
           m.lastCell.set(e.id, key);
@@ -155,41 +199,62 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
       }
       if (lay.trails) for (const e of entities) {
         const list = m.trail.get(e.id) ?? [];
-        ctx.fillStyle = e.kind === "rival" ? "#ff6b7a" : vanColors[(e.n ?? 0) % vanColors.length];
-        list.forEach(([x, y], i) => { ctx.globalAlpha = 0.12 + 0.5 * (i / list.length); ctx.fillRect(x * TILE - 1.5, y * TILE - 1.5, 3, 3); });
+        ctx.fillStyle = e.kind === "rival" ? "#e66873" : vanColors[(e.n ?? 0) % vanColors.length];
+        list.forEach(([x, y], i) => { ctx.globalAlpha = 0.16 + 0.52 * (i / list.length); ctx.fillRect(x * TILE - 1.5, y * TILE - 1.5, 3, 3); });
         ctx.globalAlpha = 1;
       }
 
+      // Depot (16x16 guildhall) & Stops (1-6, turning into green checkmarks when delivered!)
       const [dx, dy] = centre(inst.start);
-      ctx.drawImage(depotSprite(), dx - 8, dy - 9, 16, 16);
-      if (lay.labels) label(ctx, "DEPOT", dx, dy - 12, "#e5caaa", 6);
+      ctx.drawImage(depotSprite(), dx - 8, dy - 8, 16, 16);
+      if (lay.labels) drawTag(ctx, "DEPOT", dx, dy - 13, "#e6cfa8");
+
+      const deliveredMask = typeof rep?.deliveredMask === "number" ? rep.deliveredMask : 0;
       inst.stops.forEach((cell, i) => {
         const [x, y] = centre(cell);
-        ctx.fillStyle = "#1a1921"; ctx.fillRect(x - 7, y - 7, 14, 14);
-        ctx.fillStyle = "#ffc861"; ctx.fillRect(x - 6, y - 6, 12, 12);
-        ctx.fillStyle = "#fff0b8"; ctx.fillRect(x - 6, y - 6, 12, 2);
+        const done = Boolean(deliveredMask & (1 << i));
+        ctx.fillStyle = "#121518"; ctx.fillRect(x - 7, y - 7, 14, 14);
+        ctx.fillStyle = done ? "#7ad68e" : "#f0c467"; ctx.fillRect(x - 6, y - 6, 12, 12);
+        ctx.fillStyle = done ? "#b2f0be" : "#fce2a6"; ctx.fillRect(x - 6, y - 6, 12, 2);
         ctx.font = `700 9px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillStyle = "#1b1a20"; ctx.fillText(String(i + 1), x, y + 0.5);
+        ctx.fillStyle = "#171513"; ctx.fillText(done ? "✓" : String(i + 1), x, y + 0.6);
       });
 
+      // Live 16x16 couriers & rival slime with 3x3 danger zone
       for (const e of entities) {
         const d = m.disp.get(e.id);
         const ox = e.slot * 3, oy = e.slot * -2;
         const x = d.x * TILE + ox, y = d.y * TILE + oy;
-        ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(x - 5, y + 5, 10, 3);
+        ctx.fillStyle = "rgba(0,0,0,0.42)"; ctx.fillRect(x - 5, y + 5, 10, 2.5);
         if (e.kind === "rival") {
-          ctx.strokeStyle = `rgba(255,107,122,${0.4 + pulse * 0.5})`; ctx.lineWidth = 1.5;
-          ctx.strokeRect(x - 9, y - 9, 18, 18);
-          ctx.drawImage(slimeSprite(), x - 8, y - 8 + Math.round(Math.sin(now / 220)), 16, 16);
-          if (lay.labels) label(ctx, "RIVAL", x, y - 13, "#ff9aa6", 6);
+          ctx.strokeStyle = "rgba(230, 104, 115, 0.35)"; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+          ctx.strokeRect(x - TILE * 1.5, y - TILE * 1.5, TILE * 3, TILE * 3);
+          ctx.setLineDash([]);
+          ctx.drawImage(slimeSprite(), x - 8, y - 8 + Math.round(Math.sin(now / 240)), 16, 16);
+          if (lay.labels) drawTag(ctx, "RIVAL", x, y - 13, "#e66873");
         } else {
-          ctx.drawImage(courierSprite(vanColors[(e.n ?? 0) % vanColors.length]), x - 8, y - 9, 16, 16);
-          if (lay.labels) label(ctx, e.n === null ? "VAN" : "V" + e.n, x, y - 13, "#c6f36b", 6);
+          ctx.drawImage(courierSprite(vanColors[(e.n ?? 0) % vanColors.length]), x - 8, y - 8, 16, 16);
+          if (e.cargo > 0) {
+            ctx.fillStyle = "#121518"; ctx.fillRect(x + 3, y - 8, 5, 5);
+            ctx.fillStyle = "#f0c467"; ctx.fillRect(x + 4, y - 7, 3, 3);
+          }
+          if (lay.labels) drawTag(ctx, e.n === null ? "VAN" : "V" + e.n, x, y - 13, "#7ad68e");
         }
       }
 
+      // Floating pixel event pop-ups
+      m.popups = m.popups.filter((p) => now - p.born < 1300);
+      for (const p of m.popups) {
+        const age = (now - p.born) / 1300;
+        const [px, py] = centre(p.cell);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - age * age);
+        drawTag(ctx, p.text, px, py - 12 - age * 16, p.color);
+        ctx.restore();
+      }
+
       const h = live.current.hoverCell;
-      if (h) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.strokeRect(h[1] * TILE + 0.5, h[0] * TILE + 0.5, TILE - 1, TILE - 1); }
+      if (h) { ctx.strokeStyle = "#edf2ee"; ctx.lineWidth = 1.2; ctx.strokeRect(h[1] * TILE + 0.5, h[0] * TILE + 0.5, TILE - 1, TILE - 1); }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
@@ -231,9 +296,11 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
     const vans = replay?.vans?.filter((van) => van.cell[0] === r && van.cell[1] === c) ?? [];
     const agentHere = Boolean(replay?.agent && replay.agent[0] === r && replay.agent[1] === c);
     const rivalHere = Boolean(replay?.rival && replay.rival[0] === r && replay.rival[1] === c);
-    return { r, c, name, stop, portal, risk: risk_, vans, agentHere, rivalHere,
+    return {
+      r, c, name, stop, portal, risk: risk_, vans, agentHere, rivalHere,
       depot: instance.start[0] === r && instance.start[1] === c,
-      cost: name === "obstacle" ? null : instance.terrainCost[name] };
+      cost: name === "obstacle" ? null : instance.terrainCost[name],
+    };
   })();
 
   const tipW = 185, tipH = 112;
@@ -271,7 +338,7 @@ export function MapStage({ instance, routes = [], risk, replay, routeLabel }) {
         <button type="button" aria-label="Zoom out" onClick={() => { const b = wrapRef.current.getBoundingClientRect(); zoomAt(1 / 1.3, b.width / 2, b.height / 2); }}><ZoomOut size={16} /></button>
         <button type="button" aria-label="Fit map to view" onClick={fit}><Maximize size={16} /></button>
       </div>
-      {routes.length > 0 && <div className="stageRoute px">{routeLabel ?? "Route"} · {routes.length === 1 ? "1 route" : routes.length + " routes"}</div>}
+      {routes.length > 0 && <div className="stageRoute px">{routeLabel ?? "Route"}</div>}
       <div className="stageHint">Scroll to zoom · drag to pan</div>
       {info && (
         <div className="tooltip px" style={{ left: tipLeft, top: tipTop }}>

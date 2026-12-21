@@ -89,8 +89,9 @@ export function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <div className="logo"><span className="logoMark" aria-hidden="true" />
-          <div><p className="brand">RASTA AI</p><h1>Delivery Control Tower</h1></div>
+        <div className="logo">
+          <h1>Rasta AI</h1>
+          <span className="muted" style={{ fontSize: "0.78rem" }}>Delivery Control Tower</span>
         </div>
         <div className="topRight">
           {instance && <span className="chip static">Instance <strong>{instance.instanceId}</strong></span>}

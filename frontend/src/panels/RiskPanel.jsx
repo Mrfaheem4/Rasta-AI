@@ -88,7 +88,9 @@ export function RiskPanel({ active = true, instance, onView, request }) {
 
       {overlay && !missingData && (
         <div className="riskScale" aria-label="Delay probability legend">
-          <span>0%</span><div /><span>100% delay</span>
+          <span>0%</span>
+          <div className="riskScaleSteps"><span /><span /><span /><span /><span /></div>
+          <span>100%</span>
         </div>
       )}
 

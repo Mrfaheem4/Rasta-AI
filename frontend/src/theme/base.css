@@ -88,17 +88,18 @@ button.planButton:active:not(:disabled) {
 
 .px {
   background: var(--surface-1);
+  border: var(--frame-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--frame-shadow);
 }
 
-/* App Shell — full viewport, no page scroll on desktop */
+/* App Shell — full viewport, flat matte canvas */
 .shell {
   display: grid;
   grid-template-rows: 48px minmax(0, 1fr) auto auto;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg-glow), var(--bg);
+  background: var(--bg);
 }
 
 /* Top Bar */
@@ -198,12 +199,10 @@ button.planButton:active:not(:disabled) {
 
 .dot.ok {
   background: var(--ok);
-  box-shadow: 0 0 7px var(--ok);
 }
 
 .dot.bad {
   background: var(--bad);
-  box-shadow: 0 0 7px var(--bad);
 }
 
 /* Main Workspace: Rail + Map Stage + Inspector */
@@ -274,9 +273,8 @@ button.planButton:active:not(:disabled) {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(2, 92, 99, 0.28), rgba(4, 15, 22, 0.92) 72%);
-  box-shadow: inset 0 0 0 1px var(--hairline);
+  background: var(--surface-well);
+  border: var(--frame-border);
 }
 
 .stageCanvas {
@@ -728,12 +726,19 @@ button.planButton:active:not(:disabled) {
   font-size: 0.74rem;
 }
 
-.riskScale div {
+.riskScaleSteps {
   flex: 1;
-  height: 7px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #2384f0, #49e43a, #f43720);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 6px;
 }
+
+.riskScaleSteps span:nth-child(1) { background: #2b74b8; }
+.riskScaleSteps span:nth-child(2) { background: #36948a; }
+.riskScaleSteps span:nth-child(3) { background: #64a84c; }
+.riskScaleSteps span:nth-child(4) { background: #d69635; }
+.riskScaleSteps span:nth-child(5) { background: #d94c4c; }
 
 /* Schedule Gantt & status */
 .statusBanner {
@@ -973,8 +978,8 @@ button.planButton:active:not(:disabled) {
   content: "";
   position: absolute;
   inset: 0;
-  width: 38%;
-  background: linear-gradient(90deg, var(--tunnel), var(--agent));
+  width: 36%;
+  background: var(--agent);
   animation: slideBar 1.2s ease-in-out infinite;
 }
 
