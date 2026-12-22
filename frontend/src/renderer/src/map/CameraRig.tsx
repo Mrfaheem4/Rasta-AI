@@ -77,11 +77,12 @@ export function CameraRig({
     const fitWidth = (width * 1.06) / 2 / (Math.tan(half) * aspect);
     const distance = Math.max(fitDepth, fitWidth);
 
-    rig.minDistance = 8;
+    rig.minDistance = 6;
     rig.maxDistance = Math.max(distance * 3.0, 240);
-    rig.dollySpeed = 1.4;
-    rig.truckSpeed = 1.6;
-    rig.smoothTime = reducedMotion ? 0 : 0.28;
+    rig.dollySpeed = 3.6;
+    rig.truckSpeed = 2.0;
+    rig.smoothTime = reducedMotion ? 0 : 0.14;
+    rig.draggingSmoothTime = reducedMotion ? 0 : 0.1;
 
     // If user manually zoomed/panned, only keep limits updated—don't yank camera back on resize.
     if (!explicitReframe && userMoved.current) return;
@@ -142,7 +143,7 @@ export function CameraRig({
     const rig = controls.current;
     if (!rig || !zoomSignal || zoomSignal.id === 0) return;
     userMoved.current = true;
-    const step = Math.max(6, rig.distance * 0.28) * zoomSignal.dir;
+    const step = Math.max(10, rig.distance * 0.42) * zoomSignal.dir;
     void rig.dolly(step, !reducedMotion);
   }, [zoomSignal, reducedMotion]);
 
