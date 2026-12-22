@@ -77,6 +77,10 @@ export interface CityMapProps {
   stamp?: string;
   /** Chips drawn over the top-left corner. */
   hud?: ReactNode;
+  /** Floating overlay rendered inside the map viewport (e.g. Match HUD, end banner, event callouts). */
+  overlay?: ReactNode;
+  /** Solid canvas background colour matching the active UI theme. */
+  background?: string;
   /** Extra legend entries from the host, e.g. parcel classes. */
   legendExtra?: { label: string; color: string; round?: boolean }[];
   /** Extra tooltip lines for a cell, e.g. vans parked there. */

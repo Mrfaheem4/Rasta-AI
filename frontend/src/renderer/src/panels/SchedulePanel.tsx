@@ -60,7 +60,8 @@ const statusText: Record<ScheduleResult["status"], string> = {
   infeasible: "Infeasible",
 };
 
-export function SchedulePanel({ proposal, clearProposal, onParcels }: {
+export function SchedulePanel({ active = true, proposal, clearProposal, onParcels }: {
+  active?: boolean;
   proposal: RescheduleProposal | null;
   clearProposal: () => void;
   onParcels: (parcels: Parcel[] | undefined) => void;
@@ -68,14 +69,18 @@ export function SchedulePanel({ proposal, clearProposal, onParcels }: {
   const [data, setData] = useState<ScheduleResult | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [opened, setOpened] = useState(active);
+
+  useEffect(() => { if (active) setOpened(true); }, [active]);
 
   useEffect(() => {
+    if (!opened) return;
     const controller = new AbortController();
     api.schedule(controller.signal).then(setData).catch((problem: unknown) => {
       if (!isAbort(problem)) setError(errorMessage(problem));
     });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, opened]);
 
   const shownParcels = proposal ? proposal.parcels : data?.parcels;
   useEffect(() => { onParcels(shownParcels); }, [onParcels, shownParcels]);

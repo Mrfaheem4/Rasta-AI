@@ -12,6 +12,10 @@ export const screens: { id: Screen; title: string; icon: ReactNode }[] = [
   { id: "dispatcher", title: "Dispatcher", icon: <ChatIcon /> },
 ];
 
+import type { ThemeMode } from "./MapView";
+
+const themeLabel: Record<ThemeMode, string> = { glade: "Glade", dark: "Obsidian", light: "Stone" };
+
 interface SidebarProps {
   screen: Screen;
   onScreen: (screen: Screen) => void;
@@ -20,11 +24,11 @@ interface SidebarProps {
   backend: BackendInfo | null;
   online: boolean;
   instanceLabel: string | null;
-  theme: "dark" | "light";
-  onToggleTheme: () => void;
+  theme: ThemeMode;
+  onCycleTheme: () => void;
 }
 
-export function Sidebar({ screen, onScreen, meta, backend, online, instanceLabel, theme, onToggleTheme }: SidebarProps) {
+export function Sidebar({ screen, onScreen, meta, backend, online, instanceLabel, theme, onCycleTheme }: SidebarProps) {
   const address = backend?.baseUrl.replace(/^https?:\/\//, "") ?? "127.0.0.1:8000";
   return (
     <aside className="sidebar">
@@ -36,9 +40,9 @@ export function Sidebar({ screen, onScreen, meta, backend, online, instanceLabel
             <span>Control tower</span>
           </div>
         </div>
-        <button type="button" className="themeToggle" onClick={onToggleTheme}
-          aria-label={"Switch to " + (theme === "dark" ? "light" : "dark") + " theme"}>
-          {theme === "dark" ? "Light" : "Dark"}
+        <button type="button" className="themeToggle" onClick={onCycleTheme} title="Cycle theme (Glade / Obsidian / Stone)"
+          aria-label={"Current theme " + themeLabel[theme] + ". Click to switch theme."}>
+          {themeLabel[theme]}
         </button>
       </div>
 

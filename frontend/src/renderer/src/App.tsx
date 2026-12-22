@@ -2,11 +2,11 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import type { BackendInfo } from "../../shared/Bridge";
 import { api, errorMessage } from "./api/Client";
 import type { Cell, Instance, Parcel, PlanResult, RescheduleProposal } from "./api/Types";
-import { ClockIcon, CoinIcon, LogoIcon, NodesIcon, PinIcon } from "./Icons";
-import { type MapReplay, MapView } from "./MapView";
+import { ClockIcon, CoinIcon, LogoIcon, NodesIcon, PinIcon, ReplayIcon } from "./Icons";
+import { MapView, type ThemeMode } from "./MapView";
 import { type DrawnRoute, DispatcherPanel } from "./panels/DispatcherPanel";
 import { RiskPanel, type RiskView } from "./panels/RiskPanel";
-import { RivalPanel } from "./panels/RivalPanel";
+import { type ReplayBundle, RivalPanel } from "./panels/RivalPanel";
 import { traceFromPlan } from "./map/SearchLab";
 import { type CompareRun, RoutePanel } from "./panels/RoutePanel";
 import { SchedulePanel } from "./panels/SchedulePanel";
@@ -15,9 +15,15 @@ import { StampBar } from "./StampBar";
 import { CardHead, Loading, RetryNotice, number } from "./Ui";
 
 const healthPollMs = 10_000;
+const themeCycle: ThemeMode[] = ["glade", "dark", "light"];
 
 function Chip({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return <span className="chip">{icon}<span className="muted">{label}</span><strong>{value}</strong></span>;
+}
+
+function readSavedTheme(): ThemeMode {
+  const saved = localStorage.getItem("rasta-theme");
+  return saved === "dark" || saved === "light" || saved === "glade" ? saved : "glade";
 }
 
 export function App() {
@@ -26,13 +32,13 @@ export function App() {
   const [backend, setBackend] = useState<BackendInfo | null>(null);
   const [online, setOnline] = useState(true);
   const [screen, setScreen] = useState<Screen>("routes");
-  const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("rasta-theme") === "light" ? "light" : "dark"));
+  const [theme, setTheme] = useState<ThemeMode>(readSavedTheme);
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planLabel, setPlanLabel] = useState("Search");
   const [comparePlan, setComparePlan] = useState<CompareRun | null>(null);
   const [showExpanded, setShowExpanded] = useState(false);
   const [riskView, setRiskView] = useState<RiskView>({});
-  const [replay, setReplay] = useState<MapReplay | null>(null);
+  const [replayBundle, setReplayBundle] = useState<ReplayBundle | null>(null);
   const [dispatchRoute, setDispatchRoute] = useState<DrawnRoute | null>(null);
   const [proposal, setProposal] = useState<RescheduleProposal | null>(null);
   const [scheduleParcels, setScheduleParcels] = useState<Parcel[] | undefined>(undefined);
@@ -66,14 +72,16 @@ export function App() {
 
   function changeScreen(next: Screen) {
     if (next === screen) return;
-    setRiskView({});
-    setReplay(null);
     setScreen(next);
   }
 
   function openProposal(result: RescheduleProposal) {
     setProposal(result);
-    changeScreen("schedule");
+    setScreen("schedule");
+  }
+
+  function cycleTheme() {
+    setTheme((prev) => themeCycle[(themeCycle.indexOf(prev) + 1) % themeCycle.length] ?? "glade");
   }
 
   if (!instance) {
@@ -81,7 +89,7 @@ export function App() {
       <div className="shell">
         <div className="fullState">
           <section className="floatCard">
-            <CardHead icon={<LogoIcon size={22} />} title="Delivery control tower">Loading the delivery grid</CardHead>
+            <CardHead icon={<LogoIcon size={20} />} title="Delivery control tower">Loading the delivery grid</CardHead>
             {loadError ? <RetryNotice message={loadError} onRetry={() => void loadInstance()} /> : <Loading label="Loading the delivery grid" />}
           </section>
         </div>
@@ -90,12 +98,13 @@ export function App() {
     );
   }
 
+  const replay = screen === "fleet" ? replayBundle?.frame ?? null : null;
   let routes: Cell[][] = [];
   let routeLabel: string | undefined;
   let chips: ReactNode = null;
   if (screen === "routes" && plan?.found) {
     routes = [plan.path];
-    routeLabel = "Planned route";
+    routeLabel = planLabel;
     chips = <>
       <Chip icon={<CoinIcon size={14} />} label="Cost" value={number.format(plan.cost ?? 0)} />
       <Chip icon={<NodesIcon size={14} />} label="Expanded" value={plan.nodesExpanded.toLocaleString()} />
@@ -122,32 +131,72 @@ export function App() {
       : <Chip icon={<PinIcon size={14} />} label="Turn" value={replay.step} />;
   }
 
+  // Gamified overlay rendered inside the 3D map viewport during Fleet/Rival playback
+  const gameOverlay: ReactNode = screen === "fleet" && replayBundle ? <>
+    <div className="matchHud" aria-label="Match HUD">
+      {replayBundle.hud.map((item) => (
+        <div key={item.label} className="hudCell">
+          <span>{item.label}</span>
+          <strong data-tone={item.tone}>{item.value}</strong>
+        </div>
+      ))}
+    </div>
+    {replayBundle.callouts.length > 0 && (
+      <div className="eventCallouts" aria-live="polite">
+        {replayBundle.callouts.map((c, idx) => (
+          <div key={idx} className="eventCallout" data-tone={c.tone}>{c.text}</div>
+        ))}
+      </div>
+    )}
+    {replayBundle.matchEnd && (
+      <div className="matchBanner" role="status">
+        <div>
+          <strong className={"matchTitle " + replayBundle.matchEnd.tone}>{replayBundle.matchEnd.title}</strong>
+          <p className="body">{replayBundle.matchEnd.summary}</p>
+        </div>
+        <button type="button" className="button primary" onClick={replayBundle.onRestart}>
+          <ReplayIcon size={14} /> Replay
+        </button>
+      </div>
+    )}
+  </> : null;
+
   const meta: Record<Screen, [string, string]> = {
-    routes: plan?.found ? ["Cost " + number.format(plan.cost ?? 0), "route ready"] : ["Ready", instance.stops.length + " stops"],
+    routes: plan?.found ? ["Cost " + number.format(plan.cost ?? 0), number.format(plan.runtime * 1000) + " ms"] : ["Ready", instance.stops.length + " stops"],
     schedule: proposal ? ["Repair", "proposal open"] : ["CSP", instance.horizonSlots + " slots"],
     risk: screen === "risk" && riskView.grid ? ["Live", "heat map"] : ["Bayes net", "delay map"],
-    fleet: replay ? ["Playing", "replay"] : ["Rival", "replay"],
+    fleet: replayBundle ? ["Loaded", "match ready"] : ["Rival", "match"],
     dispatcher: dispatchRoute ? ["Route", "drawn"] : ["Direct", "tools"],
   };
 
   return (
     <div className="shell">
       <Sidebar screen={screen} onScreen={changeScreen} meta={meta} backend={backend} online={online} instanceLabel={instance.instanceId}
-        theme={theme} onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))} />
+        theme={theme} onCycleTheme={cycleTheme} />
       <main className="stage">
-        <MapView instance={instance} routes={routes} routeLabel={routeLabel} chips={chips}
+        <MapView instance={instance} theme={theme} routes={routes} routeLabel={routeLabel} chips={chips} overlay={gameOverlay}
           risk={screen === "risk" ? riskView.grid : undefined}
           search={screen === "routes" && showExpanded ? searchTrace : undefined}
           compare={screen === "routes" && showExpanded ? compareTrace : undefined}
           parcels={screen === "schedule" ? scheduleParcels : undefined}
-          replay={screen === "fleet" ? replay ?? undefined : undefined} />
-        <section key={screen} className="floatCard" aria-label="Screen controls">
-          {screen === "routes" && <RoutePanel instance={instance} plan={plan} showExpanded={showExpanded} onShowExpanded={setShowExpanded}
-            onPlan={(next, label) => { setPlan(next); setPlanLabel(label ?? "Search"); }} compare={comparePlan} onCompare={setComparePlan} />}
-          {screen === "schedule" && <SchedulePanel proposal={proposal} clearProposal={() => setProposal(null)} onParcels={setScheduleParcels} />}
-          {screen === "risk" && <RiskPanel instance={instance} onView={setRiskView} />}
-          {screen === "fleet" && <RivalPanel onReplay={setReplay} />}
-          {screen === "dispatcher" && <DispatcherPanel onRoute={setDispatchRoute} onSchedule={openProposal} />}
+          replay={replay ?? undefined} />
+        <section className="floatCard" aria-label="Screen controls">
+          <div hidden={screen !== "routes"} style={{ display: screen === "routes" ? "contents" : "none" }}>
+            <RoutePanel instance={instance} plan={plan} showExpanded={showExpanded} onShowExpanded={setShowExpanded}
+              onPlan={(next, label) => { setPlan(next); setPlanLabel(label ?? "Search"); }} compare={comparePlan} onCompare={setComparePlan} />
+          </div>
+          <div hidden={screen !== "schedule"} style={{ display: screen === "schedule" ? "contents" : "none" }}>
+            <SchedulePanel active={screen === "schedule"} proposal={proposal} clearProposal={() => setProposal(null)} onParcels={setScheduleParcels} />
+          </div>
+          <div hidden={screen !== "risk"} style={{ display: screen === "risk" ? "contents" : "none" }}>
+            <RiskPanel active={screen === "risk"} instance={instance} onView={setRiskView} />
+          </div>
+          <div hidden={screen !== "fleet"} style={{ display: screen === "fleet" ? "contents" : "none" }}>
+            <RivalPanel active={screen === "fleet"} instance={instance} onReplay={setReplayBundle} />
+          </div>
+          <div hidden={screen !== "dispatcher"} style={{ display: screen === "dispatcher" ? "contents" : "none" }}>
+            <DispatcherPanel onRoute={setDispatchRoute} onSchedule={openProposal} />
+          </div>
         </section>
       </main>
       <StampBar stamp={instance.stamp} />

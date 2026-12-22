@@ -8,8 +8,17 @@ import type { HoverInfo, MapActors, MapRoute, ParcelMarker, SearchTrace } from "
 /** What the map draws for a replay: a single-vehicle sim frame or a fleet-day frame. */
 export type MapReplay = SimFrame | FleetFrame;
 
+export type ThemeMode = "glade" | "dark" | "light";
+
+const canvasBg: Record<ThemeMode, string> = {
+  glade: "#0a1216",
+  dark: "#09090b",
+  light: "#e8e8e4",
+};
+
 interface MapViewProps {
   instance: Instance;
+  theme?: ThemeMode;
   routes: Cell[][];
   routeLabel?: string | undefined;
   risk?: (number | null)[][] | undefined;
@@ -20,6 +29,8 @@ interface MapViewProps {
   parcels?: Parcel[] | undefined;
   /** Chips shown in the bar above the map (route metrics and similar). */
   chips?: ReactNode;
+  /** Floating game overlay rendered inside the 3D map container. */
+  overlay?: ReactNode;
   /** Animated search run; with `compare` the two play side by side. */
   search?: SearchTrace | undefined;
   compare?: SearchTrace | undefined;
@@ -39,7 +50,7 @@ function isFleetFrame(replay: MapReplay): replay is FleetFrame {
  * The delivery grid as a 3D city (see ./map). This wrapper keeps the dashboard's own top bar,
  * hover readout and legend around the scene and turns each screen's data into map layers.
  */
-export function MapView({ instance, routes, routeLabel, risk, expanded, replay, parcels, chips, search, compare }: MapViewProps) {
+export function MapView({ instance, theme = "glade", routes, routeLabel, risk, expanded, replay, parcels, chips, overlay, search, compare }: MapViewProps) {
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const onHover = useCallback((info: HoverInfo | null) => setHover(info), []);
   const fleet = replay && isFleetFrame(replay) ? replay : undefined;
@@ -109,6 +120,7 @@ export function MapView({ instance, routes, routeLabel, risk, expanded, replay, 
       <div className="mapCenter">
         <div className="mapFrame mapFrame3d">
           <CityMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers} search={trace} compare={search ? compare : undefined}
+            background={canvasBg[theme]} overlay={overlay}
             describeCell={describeCell} onHover={onHover} showLegend={false} showTooltip={false} initialCamera="top" />
         </div>
       </div>

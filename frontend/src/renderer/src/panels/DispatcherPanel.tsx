@@ -42,7 +42,12 @@ function Turn({ entry, busy, confirm, onRoute, onSchedule }: {
         <p>{entry.text}</p>
         <span className="badge" data-tone={tone}>{label}</span>
       </div>
-      {response.toolCall && <pre className="code">{JSON.stringify(response.toolCall, null, 2)}</pre>}
+      {response.toolCall && (
+        <details>
+          <summary>Inspect tool call ({response.toolCall.tool})</summary>
+          <pre className="code">{JSON.stringify(response.toolCall, null, 2)}</pre>
+        </details>
+      )}
       {response.validation.reason && <p className="body">{response.validation.reason}</p>}
       {response.needsConfirm && (
         <button type="button" className="button primary" disabled={busy} onClick={() => confirm(entry)}>Confirm repair proposal</button>
@@ -160,7 +165,7 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
           placeholder="Ask the dispatcher, e.g. “V4 breaks down at slot 7. Repair the plan.”" onChange={(event) => setText(event.target.value)} />
       </label>
       {direct && <label className="field"><span>Tool action JSON</span>
-        <textarea className="textarea code" value={action} required rows={5} spellCheck={false} onChange={(event) => setAction(event.target.value)} />
+        <textarea className="textarea code" value={action} required rows={7} spellCheck={false} onChange={(event) => setAction(event.target.value)} />
       </label>}
       {!direct && <p className="hint">Local model mode needs the Qwen 2B weights on this machine. Without them the backend answers that the model is unavailable.</p>}
       <button type="submit" className="button primary" disabled={busy}>{busy ? "Running…" : "Send request"}</button>

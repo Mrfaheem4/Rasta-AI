@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, errorMessage } from "../api/Client";
-import type { HeuristicName, Instance, PlanRequest, PlanResult, SearchAlgorithm } from "../api/Types";
+import type { Cell, HeuristicName, Instance, PlanRequest, PlanResult, SearchAlgorithm } from "../api/Types";
 import { requestLabel } from "../map/SearchLab";
 import { ClockIcon, CoinIcon, NodesIcon, RouteIcon } from "../Icons";
 import { CardHead, MetaLine, Notice, Stat, number } from "../Ui";
@@ -20,6 +20,8 @@ export interface CompareRun {
 interface TimingRow {
   algorithm: SearchAlgorithm;
   label: string;
+  requestTitle: string;
+  plan: PlanResult;
   found: boolean;
   cost: number | null;
   nodesExpanded: number;
@@ -35,6 +37,19 @@ const informed = new Set<SearchAlgorithm>(["astar", "greedy"]);
 function formatMs(seconds: number): string {
   const ms = seconds * 1000;
   return ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : number.format(ms) + " ms";
+}
+
+function stopVisitOrder(path: Cell[], stops: Cell[]): number[] {
+  const order: number[] = [];
+  const seen = new Set<number>();
+  for (const [r, c] of path) {
+    const idx = stops.findIndex(([sr, sc]) => sr === r && sc === c);
+    if (idx >= 0 && !seen.has(idx)) {
+      seen.add(idx);
+      order.push(idx + 1);
+    }
+  }
+  return order;
 }
 
 interface RoutePanelProps {
@@ -58,10 +73,12 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
   const [timings, setTimings] = useState<TimingRow[]>([]);
   const [error, setError] = useState("");
 
-  function recordTiming(alg: SearchAlgorithm, name: string, result: PlanResult) {
+  function recordTiming(alg: SearchAlgorithm, name: string, requestTitle: string, result: PlanResult) {
     const row: TimingRow = {
       algorithm: alg,
       label: name,
+      requestTitle,
+      plan: result,
       found: result.found,
       cost: result.cost,
       nodesExpanded: result.nodesExpanded,
@@ -83,15 +100,16 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
     try {
       const first = buildRequest(algorithm);
       const firstResult = await api.plan(first);
-      const firstLabel = requestLabel(first);
-      onPlan(firstResult, firstLabel);
-      recordTiming(algorithm, algorithms.find(([v]) => v === algorithm)?.[1] ?? algorithm, firstResult);
+      const firstTitle = requestLabel(first);
+      onPlan(firstResult, firstTitle);
+      recordTiming(algorithm, algorithms.find(([v]) => v === algorithm)?.[1] ?? algorithm, firstTitle, firstResult);
 
       if (compareWith) {
         const second = buildRequest(compareWith);
         const secondResult = await api.plan(second);
-        onCompare?.({ plan: secondResult, label: requestLabel(second) });
-        recordTiming(compareWith, algorithms.find(([v]) => v === compareWith)?.[1] ?? compareWith, secondResult);
+        const secondTitle = requestLabel(second);
+        onCompare?.({ plan: secondResult, label: secondTitle });
+        recordTiming(compareWith, algorithms.find(([v]) => v === compareWith)?.[1] ?? compareWith, secondTitle, secondResult);
         onShowExpanded(true);
       } else {
         onCompare?.(null);
@@ -110,8 +128,9 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
       for (const [alg, name] of algorithms) {
         const req = buildRequest(alg);
         const res = await api.plan(req);
-        recordTiming(alg, name, res);
-        if (alg === algorithm) onPlan(res, requestLabel(req));
+        const title = requestLabel(req);
+        recordTiming(alg, name, title, res);
+        if (alg === algorithm) onPlan(res, title);
       }
     } catch (problem) {
       setError("Benchmark interrupted. " + errorMessage(problem));
@@ -123,6 +142,8 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
   const terrainAt = (row: number, col: number) => ["road", "grass", "mud", "ford"][instance.grid[row]?.[col] ?? -1] ?? "obstacle";
   const label = algorithms.find(([value]) => value === algorithm)?.[1] ?? algorithm;
   const maxMs = timings.reduce((m, r) => Math.max(m, r.runtimeMs), 1);
+  const bestCost = timings.filter((r) => r.found && r.cost !== null).reduce((m, r) => Math.min(m, r.cost ?? Infinity), Infinity);
+  const order = plan?.found ? stopVisitOrder(plan.path, instance.stops) : [];
   const busy = planning || benchmarking;
 
   return <>
@@ -135,6 +156,16 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
       <Stat label="Expanded" icon={<NodesIcon size={13} />}>{plan ? plan.nodesExpanded.toLocaleString() : "—"}</Stat>
       <Stat label="Runtime" icon={<ClockIcon size={13} />}>{plan ? formatMs(plan.runtime) : "—"}</Stat>
     </dl>
+
+    {order.length > 0 && (
+      <div className="section">
+        <div className="sectionTitle"><h3>Delivery order</h3><span>{plan?.actions.length ?? 0} steps</span></div>
+        <ol className="stopOrder" aria-label="Delivery stop order">
+          <li><span className="stopChip depot">D</span></li>
+          {order.map((n) => <li key={n}><span className="stopArrow" aria-hidden="true">→</span><span className="stopChip">{n}</span></li>)}
+        </ol>
+      </div>
+    )}
 
     <div className="section">
       <div className="fieldRow">
@@ -184,7 +215,7 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
         {planning ? "Planning…" : "Plan " + label + " route"}
       </button>
       <button type="button" className="button" disabled={busy} onClick={() => void timeAllAlgorithms()}>
-        {benchmarking ? "Timing…" : "Time all"}
+        {benchmarking ? "Racing…" : "Race / Time all"}
       </button>
     </div>
     {plan && !plan.found && <Notice tone="warn">No route could reach all stops.</Notice>}
@@ -193,12 +224,18 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
     {timings.length > 0 && <>
       <hr className="divider" />
       <div className="section">
-        <div className="sectionTitle"><h3>Algorithm runtimes</h3><span>fastest first</span></div>
+        <div className="sectionTitle"><h3>Algorithm podium</h3><span>click row to inspect</span></div>
         <table className="dataTable" aria-label="Algorithm runtimes">
-          <thead><tr><th scope="col">Algorithm</th><th scope="col">Cost</th><th scope="col">Nodes</th><th scope="col">Time</th></tr></thead>
-          <tbody>{timings.map((row) => (
-            <tr key={row.algorithm} data-selected={row.algorithm === algorithm}>
-              <th scope="row">{row.label}</th>
+          <thead><tr><th scope="col">#</th><th scope="col">Algorithm</th><th scope="col">Cost</th><th scope="col">Nodes</th><th scope="col">Time</th></tr></thead>
+          <tbody>{timings.map((row, idx) => (
+            <tr key={row.algorithm} data-selected={row.algorithm === algorithm}
+              style={{ cursor: "pointer" }}
+              onClick={() => { setAlgorithm(row.algorithm); onPlan(row.plan, row.requestTitle); }}>
+              <td className="mono">{idx + 1}</td>
+              <th scope="row">
+                {row.label}
+                {row.found && row.cost === bestCost && <span className="optTag">Optimal</span>}
+              </th>
               <td className="mono">{row.found ? number.format(row.cost ?? 0) : "—"}</td>
               <td className="mono">{row.nodesExpanded.toLocaleString()}</td>
               <td>

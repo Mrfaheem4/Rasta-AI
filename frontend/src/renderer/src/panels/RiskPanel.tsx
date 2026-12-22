@@ -18,7 +18,7 @@ function tri(value: Tri): boolean | undefined {
   return value === "" ? undefined : value === "true";
 }
 
-export function RiskPanel({ instance, onView }: { instance: Instance; onView: (view: RiskView) => void }) {
+export function RiskPanel({ active = true, instance, onView }: { active?: boolean; instance: Instance; onView: (view: RiskView) => void }) {
   const [slot, setSlot] = useState(2);
   const [stop, setStop] = useState("");
   const [weather, setWeather] = useState<"" | Weather>("");
@@ -30,8 +30,12 @@ export function RiskPanel({ instance, onView }: { instance: Instance; onView: (v
   const [comparison, setComparison] = useState<RiskRoutes | null>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [opened, setOpened] = useState(active);
+
+  useEffect(() => { if (active) setOpened(true); }, [active]);
 
   useEffect(() => {
+    if (!opened) return;
     const controller = new AbortController();
     const evidence: RiskEvidence = { weather: weather || undefined, publicEvent: tri(publicEvent), sensorOutage: tri(sensorOutage) };
     setData(null);
@@ -47,7 +51,7 @@ export function RiskPanel({ instance, onView }: { instance: Instance; onView: (v
       if (!isAbort(problem)) setError(errorMessage(problem));
     });
     return () => controller.abort();
-  }, [publicEvent, retry, sensorOutage, slot, stop, weather]);
+  }, [opened, publicEvent, retry, sensorOutage, slot, stop, weather]);
 
   const route = comparison?.[mode];
   const routeLabel = modes.find(([value]) => value === mode)?.[1];
@@ -58,18 +62,20 @@ export function RiskPanel({ instance, onView }: { instance: Instance; onView: (v
   const cells = data?.risk.flat().filter((value): value is number => value !== null) ?? [];
   const meanRisk = cells.length ? cells.reduce((sum, value) => sum + value, 0) / cells.length : null;
 
+  const missingData = Boolean(error);
+
   return <>
-    <CardHead icon={<RiskIcon size={22} />} title="Delay risk">
-      <MetaLine live items={["Slot " + slot + " of " + (horizon - 1), meanRisk === null ? "Loading" : "Mean " + Math.round(meanRisk * 100) + "% delay", "Bayesian network"]} />
+    <CardHead icon={<RiskIcon size={20} />} title="Delay risk">
+      <MetaLine live items={["Slot " + slot + " of " + (horizon - 1), meanRisk === null ? (missingData ? "Data missing" : "Loading") : "Mean " + Math.round(meanRisk * 100) + "% delay", "Bayesian network"]} />
     </CardHead>
 
     <div className="section">
       <label className="field">
         <span>Time slot <strong>{slot}</strong></span>
-        <input className="range" type="range" min={0} max={horizon - 1} value={slot} onChange={(event) => setSlot(Number(event.target.value))} />
+        <input className="range" type="range" min={0} max={horizon - 1} disabled={missingData} value={slot} onChange={(event) => setSlot(Number(event.target.value))} />
       </label>
       <label className="field"><span>Delivery stops</span>
-        <select className="select" value={stop} onChange={(event) => setStop(event.target.value)}>
+        <select className="select" value={stop} disabled={missingData} onChange={(event) => setStop(event.target.value)}>
           <option value="">All stops</option>
           {instance.stops.map((cell, index) => <option key={cell.join(",")} value={index + 1}>Stop {index + 1} ({cell.join(", ")})</option>)}
         </select>
@@ -80,23 +86,23 @@ export function RiskPanel({ instance, onView }: { instance: Instance; onView: (v
       <div className="sectionTitle"><h3>Evidence</h3><span>Unset values are inferred</span></div>
       <div className="fieldRow three">
         <label className="field"><span>Weather</span>
-          <select className="select" value={weather} onChange={(event) => setWeather(event.target.value as "" | Weather)}>
+          <select className="select" value={weather} disabled={missingData} onChange={(event) => setWeather(event.target.value as "" | Weather)}>
             <option value="">Unknown</option><option value="clear">Clear</option><option value="rain">Rain</option>
           </select>
         </label>
         <label className="field"><span>Public event</span>
-          <select className="select" value={publicEvent} onChange={(event) => setPublicEvent(event.target.value as Tri)}>
+          <select className="select" value={publicEvent} disabled={missingData} onChange={(event) => setPublicEvent(event.target.value as Tri)}>
             <option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option>
           </select>
         </label>
         <label className="field"><span>Sensor outage</span>
-          <select className="select" value={sensorOutage} onChange={(event) => setSensorOutage(event.target.value as Tri)}>
+          <select className="select" value={sensorOutage} disabled={missingData} onChange={(event) => setSensorOutage(event.target.value as Tri)}>
             <option value="">Unknown</option><option value="true">Yes</option><option value="false">No</option>
           </select>
         </label>
       </div>
       <label className="check">
-        <input type="checkbox" checked={overlay} onChange={(event) => setOverlay(event.target.checked)} />
+        <input type="checkbox" disabled={missingData} checked={overlay} onChange={(event) => setOverlay(event.target.checked)} />
         Show delay heat map
       </label>
     </div>
@@ -105,7 +111,7 @@ export function RiskPanel({ instance, onView }: { instance: Instance; onView: (v
     <div className="section">
       <div className="segmented" role="group" aria-label="Route view">
         {modes.map(([value, label]) => (
-          <button key={value} type="button" className="pill" aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>
+          <button key={value} type="button" className="pill" disabled={missingData} aria-pressed={mode === value} onClick={() => setMode(value)}>{label}</button>
         ))}
       </div>
       {error && <RetryNotice message={error} onRetry={() => setRetry(retry + 1)} />}

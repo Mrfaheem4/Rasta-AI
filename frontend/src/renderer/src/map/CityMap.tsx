@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Actors, Parcels } from "./Actors";
 import { Board } from "./Board";
-import { CameraRig } from "./CameraRig";
+import { CameraRig, type ZoomSignal } from "./CameraRig";
 import { AdaptiveResolution, ClockDriver, FrameMeter, useReducedMotion, type FrameStats } from "./Hooks";
 import { createHoverStore, type HoverStore } from "./HoverStore";
 import { LabelLayerContext, MapLabel } from "./LabelLayer";
@@ -127,7 +127,7 @@ function PlaybackDriver({ playback }: { playback: SearchPlayback }) {
 const coloringNames: Record<SearchColoring, string> = { g: "g cost", order: "expansion order", layer: "parcels delivered" };
 
 export function CityMap({
-  city, routes = [], risk, actors, parcels, search, compare, stamp, hud, legendExtra = [], describeCell, initialCamera = "iso", className,
+  city, routes = [], risk, actors, parcels, search, compare, stamp, hud, overlay, background, legendExtra = [], describeCell, initialCamera = "iso", className,
   showLegend = true, showTooltip = true, showFrameMeter = true, onHover,
 }: CityMapProps) {
   const reducedMotion = useReducedMotion();
@@ -139,6 +139,7 @@ export function CityMap({
   const [grid, setGrid] = useState(true);
   const [labels, setLabels] = useState(true);
   const [resetKey, setResetKey] = useState(0);
+  const [zoomSignal, setZoomSignal] = useState<ZoomSignal>({ dir: 0, id: 0 });
   const [stats, setStats] = useState<FrameStats | null>(null);
   const kinds = useRef<Map<number, ObstacleKind>>(new Map());
   const [layoutVersion, setLayoutVersion] = useState(0);
@@ -213,12 +214,12 @@ export function CityMap({
         shadows={quality === "high" ? "percentage" : false}
         /* no dpr prop: Canvas re-applies it on every render, which would undo AdaptiveResolution */
         gl={{ antialias: quality === "high", powerPreference: "high-performance" }}
-        camera={{ position: [0, 60, 40], fov: 32, near: 0.5, far: 600 }}
+        camera={{ position: [0, 60, 40], fov: 32, near: 0.2, far: 2000 }}
         onPointerMissed={() => store.set(null)}
         aria-label={description}
         role="img"
       >
-        <color attach="background" args={[palette.background]} />
+        <color attach="background" args={[background ?? palette.background]} />
         <ClockDriver frozen={reducedMotion} />
         <FrameMeter onStats={setStats} />
         <AdaptiveResolution max={quality === "high" ? Math.min(1.5, window.devicePixelRatio || 1) : 0.85} min={quality === "high" ? 0.7 : 0.6} />
@@ -233,7 +234,8 @@ export function CityMap({
             )}
           </CityBoard>
         ))}
-        <CameraRig preset={preset} width={comparing ? city.cols * 2 + gap + 2 : city.cols + 2} depth={city.rows + 3} reducedMotion={reducedMotion} resetKey={resetKey}
+        <CameraRig preset={preset} width={comparing ? city.cols * 2 + gap + 2 : city.cols + 2} depth={city.rows + 3}
+          reducedMotion={reducedMotion} resetKey={resetKey} zoomSignal={zoomSignal}
           padTop={56} padBottom={prepared.length ? (comparing ? 150 : 140) : 40} />
       </Canvas>
       </LabelLayerContext.Provider>
@@ -251,6 +253,14 @@ export function CityMap({
                 onClick={() => { setPreset(item.id); setResetKey((key) => key + 1); }}>{item.label}</button>
             ))}
           </div>
+          <div className="segmented" role="group" aria-label="Zoom">
+            <button type="button" title="Zoom in" aria-label="Zoom in"
+              onClick={() => setZoomSignal((prev) => ({ dir: 1, id: prev.id + 1 }))}>+</button>
+            <button type="button" title="Zoom out" aria-label="Zoom out"
+              onClick={() => setZoomSignal((prev) => ({ dir: -1, id: prev.id + 1 }))}>−</button>
+            <button type="button" title="Reset camera to fit board" aria-label="Fit map"
+              onClick={() => setResetKey((key) => key + 1)}>Fit</button>
+          </div>
           <div className="segmented" role="group" aria-label="Layers">
             <button type="button" aria-pressed={grid} onClick={() => setGrid((value) => !value)}>Grid</button>
             <button type="button" aria-pressed={labels} onClick={() => setLabels((value) => !value)}>Labels</button>
@@ -263,6 +273,7 @@ export function CityMap({
       {prepared.length > 0 && <PlaybackBar city={city} playback={playback} traces={prepared} coloring={coloring} onColoring={setColoring}
         scaleLabel={coloringNames[coloring]} beside={showLegend} />}
       {showTooltip && <Tooltip store={store} context={tooltipContext} />}
+      {overlay}
       <div className="mapHud bottom">
         <span />
         <div className="hudRight">
