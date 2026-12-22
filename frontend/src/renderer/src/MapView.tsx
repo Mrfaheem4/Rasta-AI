@@ -3,6 +3,7 @@ import type { Cell, FleetFrame, Instance, Parcel, SimFrame, TerrainName } from "
 import { CityMap } from "./map/CityMap";
 import { palette as mapPalette } from "./map/Layout";
 import { riskRange } from "./map/Overlays";
+import { PixelMap } from "./map/PixelMap";
 import type { HoverInfo, MapActors, MapRoute, ParcelMarker, SearchTrace } from "./map/Types";
 
 /** What the map draws for a replay: a single-vehicle sim frame or a fleet-day frame. */
@@ -52,9 +53,15 @@ function isFleetFrame(replay: MapReplay): replay is FleetFrame {
  */
 export function MapView({ instance, theme = "glade", routes, routeLabel, risk, expanded, replay, parcels, chips, overlay, search, compare }: MapViewProps) {
   const [hover, setHover] = useState<HoverInfo | null>(null);
+  const [renderer, setRenderer] = useState<"2d" | "3d">(() => (localStorage.getItem("rasta-map-mode") === "3d" ? "3d" : "2d"));
   const onHover = useCallback((info: HoverInfo | null) => setHover(info), []);
   const fleet = replay && isFleetFrame(replay) ? replay : undefined;
   const sim = replay && !isFleetFrame(replay) ? replay : undefined;
+
+  function switchRenderer(next: "2d" | "3d") {
+    setRenderer(next);
+    localStorage.setItem("rasta-map-mode", next);
+  }
 
   const trace = useMemo((): SearchTrace | undefined => search ?? (expanded ? {
     label: "Search", found: false, cost: null, path: [], nodesExpanded: expanded.length, expanded,
@@ -106,6 +113,10 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
   return (
     <div className="mapArea">
       <div className="mapBar">
+        <div className="segmented" role="group" aria-label="Map renderer" style={{ flex: "none" }}>
+          <button type="button" className="pill" aria-pressed={renderer === "2d"} onClick={() => switchRenderer("2d")}>2D Pixel</button>
+          <button type="button" className="pill" aria-pressed={renderer === "3d"} onClick={() => switchRenderer("3d")}>3D City</button>
+        </div>
         {chips}
         <div className="chip hoverChip" aria-live="polite">
           {hover ? <>
@@ -119,9 +130,17 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
       </div>
       <div className="mapCenter">
         <div className="mapFrame mapFrame3d">
-          <CityMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers} search={trace} compare={search ? compare : undefined}
-            background={canvasBg[theme]} overlay={overlay}
-            describeCell={describeCell} onHover={onHover} showLegend={false} showTooltip={false} initialCamera="top" />
+          {renderer === "2d" ? (
+            <PixelMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers}
+              deliveredMask={sim?.deliveredMask ?? 0}
+              search={trace} compare={search ? compare : undefined}
+              background={canvasBg[theme]} overlay={overlay}
+              describeCell={describeCell} onHover={onHover} />
+          ) : (
+            <CityMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers} search={trace} compare={search ? compare : undefined}
+              background={canvasBg[theme]} overlay={overlay}
+              describeCell={describeCell} onHover={onHover} showLegend={false} showTooltip={false} initialCamera="top" />
+          )}
         </div>
       </div>
       <div className="mapBar bottom">
