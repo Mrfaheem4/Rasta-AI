@@ -1,36 +1,30 @@
 import type { ReactNode } from "react";
-import { AlertIcon, CheckIcon, InfoIcon } from "./Icons";
 
 export const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 export const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
 
-export function CardHead({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
+export function CardHead({ title, children }: { icon?: ReactNode; title: string; children?: ReactNode }) {
   return (
     <header className="cardHead">
-      <span className="cardIcon">{icon}</span>
-      <div>
-        <h2>{title}</h2>
-        {children && <p>{children}</p>}
-      </div>
+      <h2>{title}</h2>
+      {children && <p>{children}</p>}
     </header>
   );
 }
 
-/** Inline "a • b • c" metadata line; the first item can be highlighted in the accent colour. */
+/** Inline "a · b · c" metadata line. */
 export function MetaLine({ items, live }: { items: ReactNode[]; live?: boolean }) {
   return <>{items.map((item, index) => (
     <span key={index} style={{ display: "contents" }}>
-      {index > 0 && <span className="dot" />}
+      {index > 0 && <span className="metaSep" aria-hidden>·</span>}
       <span className={index === 0 && live ? "live" : undefined}>{item}</span>
     </span>
   ))}</>;
 }
 
 export function Notice({ tone = "info", children, action }: { tone?: "info" | "error" | "warn" | "ok"; children: ReactNode; action?: ReactNode }) {
-  const Icon = tone === "ok" ? CheckIcon : tone === "info" ? InfoIcon : AlertIcon;
   return (
     <div className={"notice " + tone} role={tone === "error" ? "alert" : "status"}>
-      <Icon size={16} />
       <span>{children}</span>
       {action}
     </div>
@@ -49,6 +43,6 @@ export function Loading({ label, lines = 3 }: { label: string; lines?: number })
   );
 }
 
-export function Stat({ label, icon, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
-  return <div><dt>{icon}{label}</dt><dd>{children}</dd></div>;
+export function Stat({ label, children }: { label: string; icon?: ReactNode; children: ReactNode }) {
+  return <div><dt>{label}</dt><dd>{children}</dd></div>;
 }

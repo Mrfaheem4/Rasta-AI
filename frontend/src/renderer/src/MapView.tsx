@@ -113,19 +113,19 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
   return (
     <div className="mapArea">
       <div className="mapBar">
-        <div className="segmented" role="group" aria-label="Map renderer" style={{ flex: "none" }}>
-          <button type="button" className="pill" aria-pressed={renderer === "2d"} onClick={() => switchRenderer("2d")}>2D Pixel</button>
-          <button type="button" className="pill" aria-pressed={renderer === "3d"} onClick={() => switchRenderer("3d")}>3D City</button>
+        <div className="modeSwitch" role="group" aria-label="Map renderer">
+          <button type="button" aria-pressed={renderer === "2d"} onClick={() => switchRenderer("2d")}>2D Pixel</button>
+          <button type="button" aria-pressed={renderer === "3d"} onClick={() => switchRenderer("3d")}>3D City</button>
         </div>
-        {chips}
-        <div className="chip hoverChip" aria-live="polite">
+        {chips && <div className="inlineMetrics">{chips}</div>}
+        <div className="hoverReadout" aria-live="polite">
           {hover ? <>
             <span className="mono">{hover.cell[0]}, {hover.cell[1]}</span>
             <span className={"terrainIcon small " + hover.terrain} aria-hidden />
             <span className="muted">{hover.lines[0] ? hover.lines[0].text + " · " : ""}{hover.terrain}</span>
             <strong className={hover.blocked ? "blockedText" : undefined}>{hover.blocked ? "Impassable" : hover.cost.replace("Entry cost", "Cost")}</strong>
             {hover.lines.slice(1).map((line) => <span key={line.text} className="muted">{line.text}</span>)}
-          </> : <span className="muted">Point at a cell to inspect it</span>}
+          </> : <span className="muted">Hover a cell to inspect</span>}
         </div>
       </div>
       <div className="mapCenter">
@@ -143,22 +143,20 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
           )}
         </div>
       </div>
-      <div className="mapBar bottom">
-        <div className="chip legendChip" aria-label="Map legend">
-          {terrainNames.map((name) => (
-            <span className="legendItem" key={name}>
-              <span className={"terrainIcon small " + name} aria-hidden />{name}<span className="legendCost">{instance.terrainCost[name]}</span>
-            </span>
-          ))}
-          <span className="legendItem"><span className="terrainIcon small obstacle" aria-hidden />obstacle<span className="legendCost">impassable</span></span>
-          <span className="legendItem"><span className="markerIcon portal" style={{ color: mapPalette.tunnel[0] }} aria-hidden />tunnel<span className="legendCost">2</span></span>
-          {legend.map(({ label, color, round }) => (
-            <span className="legendItem" key={label}>
-              <span className={round ? "swatch round" : "swatch"} style={{ backgroundColor: color }} />{label}
-            </span>
-          ))}
-          {riskSpan && <span className="legendItem" title="Colours stretch over this slot's delay range">{percent(riskSpan[0])}<span className="riskScale" />{percent(riskSpan[1])} delay</span>}
-        </div>
+      <div className="mapBar bottom" aria-label="Map legend">
+        {terrainNames.map((name) => (
+          <span className="legendItem" key={name}>
+            <span className={"terrainIcon small " + name} aria-hidden />{name}<span className="legendCost">{instance.terrainCost[name]}</span>
+          </span>
+        ))}
+        <span className="legendItem"><span className="terrainIcon small obstacle" aria-hidden />obstacle</span>
+        <span className="legendItem"><span className="markerIcon portal" style={{ color: mapPalette.tunnel[0] }} aria-hidden />tunnel<span className="legendCost">2</span></span>
+        {legend.map(({ label, color, round }) => (
+          <span className="legendItem" key={label}>
+            <span className={round ? "swatch round" : "swatch"} style={{ backgroundColor: color }} />{label}
+          </span>
+        ))}
+        {riskSpan && <span className="legendItem" title="Colours stretch over this slot's delay range">{percent(riskSpan[0])}<span className="riskScale" />{percent(riskSpan[1])} delay</span>}
       </div>
     </div>
   );

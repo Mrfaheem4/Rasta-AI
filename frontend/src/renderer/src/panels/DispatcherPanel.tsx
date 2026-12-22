@@ -1,7 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, errorMessage, isAbort, isRescheduleProposal, isRouteResult } from "../api/Client";
 import type { Cell, DispatchEnvelope, DispatchSample, RescheduleProposal, ToolAction } from "../api/Types";
-import { ChatIcon, SparkIcon } from "../Icons";
 import { CardHead, MetaLine, Notice } from "../Ui";
 
 interface HistoryEntry {
@@ -138,18 +137,18 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
   }
 
   return <>
-    <CardHead icon={<ChatIcon size={22} />} title="Dispatcher">
-      <MetaLine live items={[direct ? "Direct tools" : "Local model", "Validated tool calls", history.length + " requests"]} />
+    <CardHead title="Dispatcher">
+      <MetaLine items={[direct ? "Direct tools" : "Local model", history.length + " requests"]} />
     </CardHead>
 
     <div className="section">
-      <div className="sectionTitle"><h3>Sample requests</h3><span>Fills the form</span></div>
+      <div className="sectionTitle"><h3>Sample requests</h3><span>fills form</span></div>
       <div className="samples">
         {samples.map((sample) => (
           <button key={sample.id} type="button" className="sampleButton" disabled={busy} onClick={() => {
             setText(sample.text);
             setAction(JSON.stringify(sample.action, null, 2));
-          }}><SparkIcon size={14} />{sample.text}</button>
+          }}>{sample.text}</button>
         ))}
       </div>
     </div>

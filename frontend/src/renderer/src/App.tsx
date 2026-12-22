@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react
 import type { BackendInfo } from "../../shared/Bridge";
 import { api, errorMessage } from "./api/Client";
 import type { Cell, Instance, Parcel, PlanResult, RescheduleProposal } from "./api/Types";
-import { ClockIcon, CoinIcon, LogoIcon, NodesIcon, PinIcon, ReplayIcon } from "./Icons";
+import { ReplayIcon } from "./Icons";
 import { MapView, type ThemeMode } from "./MapView";
 import { type DrawnRoute, DispatcherPanel } from "./panels/DispatcherPanel";
 import { RiskPanel, type RiskView } from "./panels/RiskPanel";
@@ -17,8 +17,8 @@ import { CardHead, Loading, RetryNotice, number } from "./Ui";
 const healthPollMs = 10_000;
 const themeCycle: ThemeMode[] = ["glade", "dark", "light"];
 
-function Chip({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
-  return <span className="chip">{icon}<span className="muted">{label}</span><strong>{value}</strong></span>;
+function Metric({ label, value }: { label: string; value: ReactNode }) {
+  return <span className="inlineMetric"><span className="muted">{label}</span><strong>{value}</strong></span>;
 }
 
 function readSavedTheme(): ThemeMode {
@@ -89,7 +89,7 @@ export function App() {
       <div className="shell">
         <div className="fullState">
           <section className="floatCard">
-            <CardHead icon={<LogoIcon size={20} />} title="Delivery control tower">Loading the delivery grid</CardHead>
+            <CardHead title="Rasta AI">Loading the delivery grid</CardHead>
             {loadError ? <RetryNotice message={loadError} onRetry={() => void loadInstance()} /> : <Loading label="Loading the delivery grid" />}
           </section>
         </div>
@@ -106,29 +106,29 @@ export function App() {
     routes = [plan.path];
     routeLabel = planLabel;
     chips = <>
-      <Chip icon={<CoinIcon size={14} />} label="Cost" value={number.format(plan.cost ?? 0)} />
-      <Chip icon={<NodesIcon size={14} />} label="Expanded" value={plan.nodesExpanded.toLocaleString()} />
-      <Chip icon={<ClockIcon size={14} />} label="Runtime" value={number.format(plan.runtime * 1000) + " ms"} />
+      <Metric label="Cost" value={number.format(plan.cost ?? 0)} />
+      <Metric label="Expanded" value={plan.nodesExpanded.toLocaleString()} />
+      <Metric label="Runtime" value={number.format(plan.runtime * 1000) + " ms"} />
     </>;
   } else if (screen === "risk" && riskView.route) {
     routes = [riskView.route.path];
     routeLabel = riskView.routeLabel;
     chips = <>
-      <Chip icon={<CoinIcon size={14} />} label="Base cost" value={number.format(riskView.route.baseCost)} />
-      <Chip icon={<CoinIcon size={14} />} label="Risk-adjusted" value={number.format(riskView.route.riskAdjustedCost)} />
-      <Chip icon={<NodesIcon size={14} />} label="Expanded" value={riskView.route.nodesExpanded.toLocaleString()} />
+      <Metric label="Base" value={number.format(riskView.route.baseCost)} />
+      <Metric label="Risk-adj" value={number.format(riskView.route.riskAdjustedCost)} />
+      <Metric label="Expanded" value={riskView.route.nodesExpanded.toLocaleString()} />
     </>;
   } else if (screen === "dispatcher" && dispatchRoute) {
     routes = [dispatchRoute.path];
     routeLabel = "Dispatcher route";
     chips = <>
-      {dispatchRoute.cost !== undefined && <Chip icon={<CoinIcon size={14} />} label="Cost" value={number.format(dispatchRoute.cost)} />}
-      {dispatchRoute.nodesExpanded !== undefined && <Chip icon={<NodesIcon size={14} />} label="Expanded" value={dispatchRoute.nodesExpanded.toLocaleString()} />}
+      {dispatchRoute.cost !== undefined && <Metric label="Cost" value={number.format(dispatchRoute.cost)} />}
+      {dispatchRoute.nodesExpanded !== undefined && <Metric label="Expanded" value={dispatchRoute.nodesExpanded.toLocaleString()} />}
     </>;
   } else if (screen === "fleet" && replay) {
     chips = "vans" in replay
-      ? <Chip icon={<ClockIcon size={14} />} label={"Slot " + replay.slot} value={"Turn " + replay.turn} />
-      : <Chip icon={<PinIcon size={14} />} label="Turn" value={replay.step} />;
+      ? <Metric label={"Slot " + replay.slot} value={"Turn " + replay.turn} />
+      : <Metric label="Turn" value={replay.step} />;
   }
 
   // Gamified overlay rendered inside the 3D map viewport during Fleet/Rival playback
@@ -161,17 +161,9 @@ export function App() {
     )}
   </> : null;
 
-  const meta: Record<Screen, [string, string]> = {
-    routes: plan?.found ? ["Cost " + number.format(plan.cost ?? 0), number.format(plan.runtime * 1000) + " ms"] : ["Ready", instance.stops.length + " stops"],
-    schedule: proposal ? ["Repair", "proposal open"] : ["CSP", instance.horizonSlots + " slots"],
-    risk: screen === "risk" && riskView.grid ? ["Live", "heat map"] : ["Bayes net", "delay map"],
-    fleet: replayBundle ? ["Loaded", "match ready"] : ["Rival", "match"],
-    dispatcher: dispatchRoute ? ["Route", "drawn"] : ["Direct", "tools"],
-  };
-
   return (
     <div className="shell">
-      <Sidebar screen={screen} onScreen={changeScreen} meta={meta} backend={backend} online={online} instanceLabel={instance.instanceId}
+      <Sidebar screen={screen} onScreen={changeScreen} backend={backend} online={online} instanceLabel={instance.instanceId}
         theme={theme} onCycleTheme={cycleTheme} />
       <main className="stage">
         <MapView instance={instance} theme={theme} routes={routes} routeLabel={routeLabel} chips={chips} overlay={gameOverlay}
