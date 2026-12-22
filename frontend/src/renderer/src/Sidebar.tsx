@@ -20,18 +20,26 @@ interface SidebarProps {
   backend: BackendInfo | null;
   online: boolean;
   instanceLabel: string | null;
+  theme: "dark" | "light";
+  onToggleTheme: () => void;
 }
 
-export function Sidebar({ screen, onScreen, meta, backend, online, instanceLabel }: SidebarProps) {
+export function Sidebar({ screen, onScreen, meta, backend, online, instanceLabel, theme, onToggleTheme }: SidebarProps) {
   const address = backend?.baseUrl.replace(/^https?:\/\//, "") ?? "127.0.0.1:8000";
   return (
     <aside className="sidebar">
       <div className="brandRow">
-        <span className="brandMark"><LogoIcon size={22} /></span>
-        <div className="brandText">
-          <strong>Rasta AI</strong>
-          <span>Delivery control tower</span>
+        <div className="brandIdentity">
+          <span className="brandMark"><LogoIcon size={18} /></span>
+          <div className="brandText">
+            <strong>Rasta AI</strong>
+            <span>Control tower</span>
+          </div>
         </div>
+        <button type="button" className="themeToggle" onClick={onToggleTheme}
+          aria-label={"Switch to " + (theme === "dark" ? "light" : "dark") + " theme"}>
+          {theme === "dark" ? "Light" : "Dark"}
+        </button>
       </div>
 
       <p className="sectionLabel">Operations</p>

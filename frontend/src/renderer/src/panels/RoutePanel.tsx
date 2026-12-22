@@ -16,11 +16,26 @@ export interface CompareRun {
   plan: PlanResult;
   label: string;
 }
+
+interface TimingRow {
+  algorithm: SearchAlgorithm;
+  label: string;
+  found: boolean;
+  cost: number | null;
+  nodesExpanded: number;
+  runtimeMs: number;
+}
+
 const heuristics: [HeuristicName, string][] = [
   ["tunnelMst", "Tunnel MST"], ["exactNearest", "Exact nearest"],
   ["manhattanNearest", "Manhattan nearest"], ["manhattanFarthest", "Manhattan farthest"],
 ];
 const informed = new Set<SearchAlgorithm>(["astar", "greedy"]);
+
+function formatMs(seconds: number): string {
+  const ms = seconds * 1000;
+  return ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : number.format(ms) + " ms";
+}
 
 interface RoutePanelProps {
   instance: Instance;
@@ -39,24 +54,44 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
   const [maxNodes, setMaxNodes] = useState(25000);
   const [compareWith, setCompareWith] = useState<SearchAlgorithm | "">("");
   const [planning, setPlanning] = useState(false);
+  const [benchmarking, setBenchmarking] = useState(false);
+  const [timings, setTimings] = useState<TimingRow[]>([]);
   const [error, setError] = useState("");
+
+  function recordTiming(alg: SearchAlgorithm, name: string, result: PlanResult) {
+    const row: TimingRow = {
+      algorithm: alg,
+      label: name,
+      found: result.found,
+      cost: result.cost,
+      nodesExpanded: result.nodesExpanded,
+      runtimeMs: result.runtime * 1000,
+    };
+    setTimings((prev) => [...prev.filter((r) => r.algorithm !== alg), row].sort((a, b) => a.runtimeMs - b.runtimeMs));
+  }
+
+  const buildRequest = (name: SearchAlgorithm): PlanRequest => ({
+    algorithm: name,
+    ...(informed.has(name) ? { heuristic } : {}),
+    ...(name === "dls" ? { limit } : {}),
+    ...(bounded.has(name) ? { maxNodes } : {}),
+  });
 
   async function planRoute() {
     setPlanning(true);
     setError("");
     try {
-      // DLS and IDS are capped so a deep search cannot stall the backend
-      const request = (name: SearchAlgorithm): PlanRequest => ({
-        algorithm: name,
-        ...(informed.has(name) ? { heuristic } : {}),
-        ...(name === "dls" ? { limit } : {}),
-        ...(bounded.has(name) ? { maxNodes } : {}),
-      });
-      const first = request(algorithm);
-      onPlan(await api.plan(first), requestLabel(first));
+      const first = buildRequest(algorithm);
+      const firstResult = await api.plan(first);
+      const firstLabel = requestLabel(first);
+      onPlan(firstResult, firstLabel);
+      recordTiming(algorithm, algorithms.find(([v]) => v === algorithm)?.[1] ?? algorithm, firstResult);
+
       if (compareWith) {
-        const second = request(compareWith);
-        onCompare?.({ plan: await api.plan(second), label: requestLabel(second) });
+        const second = buildRequest(compareWith);
+        const secondResult = await api.plan(second);
+        onCompare?.({ plan: secondResult, label: requestLabel(second) });
+        recordTiming(compareWith, algorithms.find(([v]) => v === compareWith)?.[1] ?? compareWith, secondResult);
         onShowExpanded(true);
       } else {
         onCompare?.(null);
@@ -68,29 +103,48 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
     }
   }
 
+  async function timeAllAlgorithms() {
+    setBenchmarking(true);
+    setError("");
+    try {
+      for (const [alg, name] of algorithms) {
+        const req = buildRequest(alg);
+        const res = await api.plan(req);
+        recordTiming(alg, name, res);
+        if (alg === algorithm) onPlan(res, requestLabel(req));
+      }
+    } catch (problem) {
+      setError("Benchmark interrupted. " + errorMessage(problem));
+    } finally {
+      setBenchmarking(false);
+    }
+  }
+
   const terrainAt = (row: number, col: number) => ["road", "grass", "mud", "ford"][instance.grid[row]?.[col] ?? -1] ?? "obstacle";
   const label = algorithms.find(([value]) => value === algorithm)?.[1] ?? algorithm;
+  const maxMs = timings.reduce((m, r) => Math.max(m, r.runtimeMs), 1);
+  const busy = planning || benchmarking;
 
   return <>
-    <CardHead icon={<RouteIcon size={22} />} title="Route planner">
+    <CardHead icon={<RouteIcon size={20} />} title="Route planner">
       <MetaLine live items={[plan?.found ? "Route ready" : "No route yet", instance.rows + " × " + instance.cols + " grid", "Instance " + instance.instanceId]} />
     </CardHead>
 
     <dl className="statRow">
       <Stat label="Cost" icon={<CoinIcon size={13} />}>{plan?.found ? number.format(plan.cost ?? 0) : "—"}</Stat>
       <Stat label="Expanded" icon={<NodesIcon size={13} />}>{plan ? plan.nodesExpanded.toLocaleString() : "—"}</Stat>
-      <Stat label="Runtime" icon={<ClockIcon size={13} />}>{plan ? number.format(plan.runtime * 1000) + " ms" : "—"}</Stat>
+      <Stat label="Runtime" icon={<ClockIcon size={13} />}>{plan ? formatMs(plan.runtime) : "—"}</Stat>
     </dl>
 
     <div className="section">
       <div className="fieldRow">
         <label className="field"><span>Algorithm</span>
-          <select className="select" value={algorithm} disabled={planning} onChange={(event) => setAlgorithm(event.target.value as SearchAlgorithm)}>
+          <select className="select" value={algorithm} disabled={busy} onChange={(event) => setAlgorithm(event.target.value as SearchAlgorithm)}>
             {algorithms.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select>
         </label>
         <label className="field"><span>Heuristic</span>
-          <select className="select" value={heuristic} disabled={planning || !informed.has(algorithm)}
+          <select className="select" value={heuristic} disabled={busy || !informed.has(algorithm)}
             onChange={(event) => setHeuristic(event.target.value as HeuristicName)}>
             {heuristics.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
           </select>
@@ -99,17 +153,17 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
       {bounded.has(algorithm) && (
         <div className="fieldRow">
           {algorithm === "dls" && <label className="field"><span>Depth limit</span>
-            <input className="select" type="number" min={1} max={400} value={limit} disabled={planning}
+            <input className="select" type="number" min={1} max={400} value={limit} disabled={busy}
               onChange={(event) => setLimit(Math.max(1, Number(event.target.value) || 1))} />
           </label>}
           <label className="field"><span>Node cap</span>
-            <input className="select" type="number" min={1000} step={1000} value={maxNodes} disabled={planning}
+            <input className="select" type="number" min={1000} step={1000} value={maxNodes} disabled={busy}
               onChange={(event) => setMaxNodes(Math.max(1000, Number(event.target.value) || 1000))} />
           </label>
         </div>
       )}
       <label className="field"><span>Compare with</span>
-        <select className="select" value={compareWith} disabled={planning} onChange={(event) => setCompareWith(event.target.value as SearchAlgorithm | "")}>
+        <select className="select" value={compareWith} disabled={busy} onChange={(event) => setCompareWith(event.target.value as SearchAlgorithm | "")}>
           <option value="">No comparison</option>
           {algorithms.filter(([value]) => value !== algorithm).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
@@ -118,14 +172,48 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
         <input type="checkbox" checked={showExpanded} onChange={(event) => onShowExpanded(event.target.checked)} />
         Animate the search on the map
       </label>
-      {compare && showExpanded && <p className="muted">Side by side: {compare.label} · cost {compare.plan.found ? number.format(compare.plan.cost ?? 0) : "not found"} · {compare.plan.nodesExpanded.toLocaleString()} expanded</p>}
+      {compare && showExpanded && (
+        <p className="body">
+          Side by side: <strong>{compare.label}</strong> · {formatMs(compare.plan.runtime)} · cost {compare.plan.found ? number.format(compare.plan.cost ?? 0) : "not found"} · {compare.plan.nodesExpanded.toLocaleString()} expanded
+        </p>
+      )}
     </div>
 
-    <button type="button" className="button primary" disabled={planning} onClick={() => void planRoute()}>
-      {planning ? "Planning…" : "Plan " + label + " route"}
-    </button>
+    <div className="buttonRow">
+      <button type="button" className="button primary" disabled={busy} onClick={() => void planRoute()}>
+        {planning ? "Planning…" : "Plan " + label + " route"}
+      </button>
+      <button type="button" className="button" disabled={busy} onClick={() => void timeAllAlgorithms()}>
+        {benchmarking ? "Timing…" : "Time all"}
+      </button>
+    </div>
     {plan && !plan.found && <Notice tone="warn">No route could reach all stops.</Notice>}
     {error && <Notice tone="error">{error}</Notice>}
+
+    {timings.length > 0 && <>
+      <hr className="divider" />
+      <div className="section">
+        <div className="sectionTitle"><h3>Algorithm runtimes</h3><span>fastest first</span></div>
+        <table className="dataTable" aria-label="Algorithm runtimes">
+          <thead><tr><th scope="col">Algorithm</th><th scope="col">Cost</th><th scope="col">Nodes</th><th scope="col">Time</th></tr></thead>
+          <tbody>{timings.map((row) => (
+            <tr key={row.algorithm} data-selected={row.algorithm === algorithm}>
+              <th scope="row">{row.label}</th>
+              <td className="mono">{row.found ? number.format(row.cost ?? 0) : "—"}</td>
+              <td className="mono">{row.nodesExpanded.toLocaleString()}</td>
+              <td>
+                <div className="timeBarWrap">
+                  <span className="mono">{formatMs(row.runtimeMs / 1000)}</span>
+                  <div className="timeBarTrack">
+                    <div className="timeBarFill" style={{ width: Math.max(4, Math.round((row.runtimeMs / maxMs) * 100)) + "%" }} />
+                  </div>
+                </div>
+              </td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </>}
 
     <hr className="divider" />
     <div className="section">

@@ -26,6 +26,7 @@ export function App() {
   const [backend, setBackend] = useState<BackendInfo | null>(null);
   const [online, setOnline] = useState(true);
   const [screen, setScreen] = useState<Screen>("routes");
+  const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("rasta-theme") === "light" ? "light" : "dark"));
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planLabel, setPlanLabel] = useState("Search");
   const [comparePlan, setComparePlan] = useState<CompareRun | null>(null);
@@ -48,6 +49,11 @@ export function App() {
       setLoadError("Could not load the delivery grid. " + errorMessage(error));
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("rasta-theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     void loadInstance();
@@ -126,7 +132,8 @@ export function App() {
 
   return (
     <div className="shell">
-      <Sidebar screen={screen} onScreen={changeScreen} meta={meta} backend={backend} online={online} instanceLabel={instance.instanceId} />
+      <Sidebar screen={screen} onScreen={changeScreen} meta={meta} backend={backend} online={online} instanceLabel={instance.instanceId}
+        theme={theme} onToggleTheme={() => setTheme((prev) => (prev === "dark" ? "light" : "dark"))} />
       <main className="stage">
         <MapView instance={instance} routes={routes} routeLabel={routeLabel} chips={chips}
           risk={screen === "risk" ? riskView.grid : undefined}
