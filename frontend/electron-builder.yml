@@ -6,6 +6,7 @@ directories:
 files:
   - out/**/*
   - package.json
+  - build/icon.png
 asarUnpack: []
 linux:
   target: [AppImage]

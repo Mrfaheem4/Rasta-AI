@@ -1,4 +1,5 @@
 import type { BackendInfo } from "../../shared/Bridge";
+import { LogoMark } from "./Icons";
 import type { ThemeMode } from "./MapView";
 
 export type Screen = "routes" | "schedule" | "risk" | "fleet" | "dispatcher" | "parameters";
@@ -33,6 +34,7 @@ export function Sidebar({ screen, onScreen, backend, online, instanceLabel, edit
   return (
     <header className="topbar">
       <div className="brandIdentity">
+        <LogoMark />
         <strong className="brandName">Rasta AI</strong>
         {instanceLabel && <>
           <span className="brandSep" aria-hidden>/</span>

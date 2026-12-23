@@ -7,6 +7,7 @@ import { splashHtml } from "./Splash";
 const backend = new Backend(app.getAppPath(), app.isPackaged);
 const requestTimeoutMs = 180_000;
 let mainWindow: BrowserWindow | null = null;
+const iconPath = join(app.getAppPath(), "build", "icon.png");
 
 function secureWebPreferences(preload?: string): Electron.WebPreferences {
   return {
@@ -37,6 +38,7 @@ function createSplash(): BrowserWindow {
     frame: false,
     resizable: false,
     show: false,
+    icon: iconPath,
     backgroundColor: "#0a1113",
     webPreferences: secureWebPreferences(),
   });
@@ -59,6 +61,7 @@ function createMainWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 720,
     show: false,
+    icon: iconPath,
     title: "Rasta AI | Delivery Control Tower",
     backgroundColor: "#0a1113",
     autoHideMenuBar: true,

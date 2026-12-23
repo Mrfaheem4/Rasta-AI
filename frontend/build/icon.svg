@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Rasta AI</title>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#101816"/>
+  <!-- "Rasta" means road: an R drawn as one road, from the depot to a delivery stop -->
+  <path d="M164 396V130H270A77 77 0 0 1 270 284H164M264 284L344 382" fill="none" stroke="#34d399" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M164 380V130H270A77 77 0 0 1 270 284H214" fill="none" stroke="#101816" stroke-width="7" stroke-dasharray="25 21"/>
+  <circle cx="350" cy="389" r="50" fill="#f0b429" stroke="#101816" stroke-width="14"/>
+  <circle cx="350" cy="389" r="16" fill="#101816"/>
+</svg>

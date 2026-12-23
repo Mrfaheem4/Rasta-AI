@@ -88,6 +88,14 @@ python -m uvicorn api.Server:app --port 8000
 
 The control tower UI is an Electron + React + TypeScript desktop app in `frontend/`. It starts the Python backend for you, so you only need the `.venv` from the setup above (or `python` on your PATH).
 
+On Linux, run this from the repository root. The first run installs what is missing; later runs just open the app:
+
+```
+./run
+```
+
+On Windows, or to work on the UI with hot reload:
+
 ```
 cd frontend
 npm install

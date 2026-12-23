@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Opens the Rasta AI desktop app. The first run installs what is missing; later runs just start it.
+# Closing the window (or Ctrl+C here) also stops the backend and the language model.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+# Node may come from nvm, which only interactive shells load.
+if ! command -v npm >/dev/null && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
+  . "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+fi
+command -v npm >/dev/null || { echo "Node.js is missing. Install it from https://nodejs.org and run this again."; exit 1; }
+
+if ! .venv/bin/python -c "import fastapi, uvicorn, numpy" 2>/dev/null; then
+  echo "Setting up Python (first run only)..."
+  [ -x .venv/bin/python ] || python3 -m venv .venv
+  .venv/bin/python -m pip install -q -r requirements.txt
+fi
+
+cd frontend
+if [ ! -x node_modules/electron/dist/electron ]; then
+  echo "Installing the app's packages (first run only)..."
+  npm install --no-audit --no-fund
+fi
+
+# Rebuild only when the UI code changed since the last build.
+if [ ! -f out/main/Main.js ] || [ -n "$(find src package.json electron.vite.config.ts -newer out/main/Main.js -print -quit)" ]; then
+  echo "Building the app..."
+  ./node_modules/.bin/electron-vite build --logLevel warn
+fi
+
+# Linux takes the dock icon from a menu entry, so add one that points at this folder.
+if [ "$(uname)" = Linux ]; then
+  entry="${XDG_DATA_HOME:-$HOME/.local/share}/applications/rasta-control-tower.desktop"
+  mkdir -p "$(dirname "$entry")"
+  cat > "$entry" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Rasta AI Control Tower
+Comment=Smart City Delivery Control Tower
+Exec="$(dirname "$PWD")/run"
+Icon=$PWD/build/icon.png
+StartupWMClass=rasta-control-tower
+Categories=Utility;
+DESKTOP
+fi
+
+echo "Opening Rasta AI..."
+exec ./node_modules/.bin/electron . "$@"

@@ -17,6 +17,11 @@ export const splashHtml = `<!doctype html>
   .stamp { position: absolute; bottom: 14px; left: 34px; right: 34px; font-size: 9.5px; color: #6f8781; }
 </style></head>
 <body>
+  <svg width="52" height="52" viewBox="16 16 480 480" aria-hidden="true">
+    <rect x="16" y="16" width="480" height="480" rx="108" fill="#101816"/>
+    <path d="M164 396V130H270A77 77 0 0 1 270 284H164M264 284L344 382" fill="none" stroke="#34d399" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="350" cy="389" r="50" fill="#f0b429" stroke="#101816" stroke-width="14"/>
+  </svg>
   <div class="brand">RASTA AI</div>
   <h1>Delivery Control Tower</h1>
   <div class="bar"></div>

@@ -11,7 +11,13 @@ function Icon({ size = 18, children, ...props }: IconProps & { children: ReactNo
   );
 }
 
-export const LogoIcon = (p: IconProps) => <Icon {...p}><path d="M12 3 4 20l8-4 8 4-8-17Z" /><path d="M12 3v13" /></Icon>;
+/** The app logo without its tile: an R drawn as a road ("rasta") that ends at a delivery stop. Full version: build/icon.svg. */
+export const LogoMark = () => (
+  <svg className="brandMark" viewBox="110 80 310 380" aria-hidden>
+    <path d="M164 396V130H270A77 77 0 0 1 270 284H164M264 284L322 355" fill="none" stroke="#34d399" strokeWidth="62" strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx="350" cy="389" r="50" fill="#f0b429" />
+  </svg>
+);
 export const RouteIcon = (p: IconProps) => <Icon {...p}><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="5" r="2.5" /><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></Icon>;
 export const CalendarIcon = (p: IconProps) => <Icon {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></Icon>;
 export const RiskIcon = (p: IconProps) => <Icon {...p}><path d="M12 3.5 20 7v5c0 4.5-3.4 7.8-8 8.9-4.6-1.1-8-4.4-8-8.9V7l8-3.5Z" /><path d="M12 8.5v4M12 15.8v.2" /></Icon>;
