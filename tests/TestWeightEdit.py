@@ -72,8 +72,8 @@ def testDownProjectionsReadTheConfig():
 def testTuningSplitKeepsHeldOutCasesOut():
     cases = buildCases("all")
     tuning, heldOut = tuningSplit(cases)
-    assert len(tuning) == 10 and len(tuning) + len(heldOut) == len(cases)
-    assert all(case.suite == "oel" for case in tuning)
+    assert len(tuning) == 10 + 7 + 20 and len(tuning) + len(heldOut) == len(cases)
+    assert {case.suite for case in tuning} == {"oel", "project", "teacher"}
     assert not {case.id for case in tuning} & {case.id for case in heldOut}
 
 

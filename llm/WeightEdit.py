@@ -119,9 +119,13 @@ def deriveEdit(qwen):
 
 
 def tuningSplit(cases):
-    """Tune on every other OEL case; every other case (the rest of OEL, project, teacher) is held out."""
-    oel = [case for case in cases if case.suite == "oel"]
-    tuning = oel[::2]
+    """Tune on every other case of each request set; the rest is held out.
+
+    The same split serves the prompt changes and the weight edit: a case whose wording or failure
+    was looked at while tuning belongs to the tuning half, and only the held-out half is unbiased."""
+    tuning = []
+    for suite in dict.fromkeys(case.suite for case in cases):
+        tuning += [case for case in cases if case.suite == suite][::2]
     chosen = {case.id for case in tuning}
     return tuning, [case for case in cases if case.id not in chosen]
 

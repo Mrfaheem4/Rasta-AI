@@ -19,7 +19,7 @@ __all__ = [
     "readinessProblems",
 ]
 
-backendNames = ("fake", "direct", "qwen")
+backendNames = ("fake", "direct", "qwen", "llama")
 
 
 @runtime_checkable
@@ -125,7 +125,7 @@ class FakeBackend(ScriptedBackend):
         super().__init__(script, name="fake")
 
 
-def makeBackend(name: str, cases, *, source=None) -> Backend:
+def makeBackend(name: str, cases, *, source=None, grammar: bool = False) -> Backend:
     if name == "fake":
         return FakeBackend(cases)
     if name == "direct":
@@ -133,4 +133,9 @@ def makeBackend(name: str, cases, *, source=None) -> Backend:
     if name == "qwen":
         ensureReady(source if source is not None else modelDirectory())
         return QwenBackend(source=source)
+    if name == "llama":
+        from llm.Grammar import buildGrammar
+        from llm.LlamaCpp import LlamaBackend
+
+        return LlamaBackend(grammar=buildGrammar() if grammar else None)
     raise ValueError(f"unknown backend {name!r}; choose one of {backendNames}")
