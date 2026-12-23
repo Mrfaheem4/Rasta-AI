@@ -1,7 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
+import type { GeminiResult } from "../../../shared/Bridge";
 import { api, errorMessage, isAbort, isRescheduleProposal, isRouteResult } from "../api/Client";
-import type { Cell, DispatchEnvelope, DispatchSample, RescheduleProposal, ToolAction } from "../api/Types";
+import type { Cell, DispatchEnvelope, DispatchMode, DispatchRequest, DispatchSample, RescheduleProposal, ToolAction } from "../api/Types";
 import { CardHead, Concept, MetaLine, Notice } from "../Ui";
+import { GeminiSetup } from "./GeminiSetup";
+
+const modeLabel: Record<DispatchMode, string> = { direct: "Direct tools", local: "Local model", gemini: "Gemini" };
+const modes: DispatchMode[] = ["direct", "local", "gemini"];
+/** Kept when a parameter change rebuilds this panel, so the mode never changes on its own. */
+let lastMode: DispatchMode = "direct";
 
 interface HistoryEntry {
   id: number;
@@ -22,6 +29,7 @@ const statusTone: Record<DispatchEnvelope["status"], ["ok" | "bad" | "warn" | "i
   rejected: ["bad", "Rejected"],
   toolError: ["bad", "Tool error"],
   modelUnavailable: ["warn", "Model unavailable"],
+  providerError: ["bad", "No answer"],
   expired: ["warn", "Expired"],
 };
 
@@ -35,12 +43,14 @@ function Turn({ entry, busy, confirm, onRoute, onSchedule }: {
   const { response } = entry;
   const [tone, label] = statusTone[response.status];
   const result = response.result;
+  const ranBy = response.answeredBy;
   return (
     <article className="turn">
       <div className="turnHead">
         <p>{entry.text}</p>
         <span className="badge" data-tone={tone}>{label}</span>
       </div>
+      {ranBy && <p className="hint">Mode: {modeLabel[ranBy.mode]}{ranBy.model && " (" + ranBy.model + ")"}</p>}
       {response.toolCall && (
         <details>
           <summary>Inspect tool call ({response.toolCall.tool})</summary>
@@ -48,6 +58,7 @@ function Turn({ entry, busy, confirm, onRoute, onSchedule }: {
         </details>
       )}
       {response.validation.reason && <p className="body">{response.validation.reason}</p>}
+      {typeof result?.answer === "string" && <p className="body">{result.answer}</p>}
       {response.needsConfirm && (
         <button type="button" className="button primary" disabled={busy} onClick={() => confirm(entry)}>Confirm repair proposal</button>
       )}
@@ -78,7 +89,10 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
   onSchedule: (proposal: RescheduleProposal) => void;
 }) {
   const [text, setText] = useState("");
-  const [direct, setDirect] = useState(true);
+  const [mode, setMode] = useState<DispatchMode>(lastMode);
+  const [gemini, setGemini] = useState<GeminiResult | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const direct = mode === "direct";
   const [action, setAction] = useState('{"tool":"plan_route","args":{}}');
   const [samples, setSamples] = useState<DispatchSample[]>([]);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -90,13 +104,24 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
     api.dispatchOptions(controller.signal)
       .then((data) => setSamples(data.samples))
       .catch((problem: unknown) => { if (!isAbort(problem)) setError(errorMessage(problem)); });
+    void window.rasta.geminiStatus(false).then(setGemini);
     return () => controller.abort();
   }, []);
+
+  function chooseMode(next: DispatchMode) {
+    setMode(next);
+    lastMode = next;
+    if (next === "gemini" && gemini && !gemini.keySaved) setSetupOpen(true);
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     setError("");
-    let body: { text: string; directAction?: ToolAction } = { text: text.trim() };
+    if (mode === "gemini" && !gemini?.keySaved) {
+      setSetupOpen(true);
+      return;
+    }
+    let body: DispatchRequest = { text: text.trim(), provider: mode === "gemini" ? "gemini" : "local" };
     if (direct) {
       let parsed: unknown;
       try {
@@ -138,7 +163,7 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
 
   return <>
     <CardHead title="Dispatcher">
-      <MetaLine items={[direct ? "Direct tools" : "Local model", history.length + " requests"]} />
+      <MetaLine items={[modeLabel[mode], history.length + " requests"]} />
     </CardHead>
     <Concept>The language model proposes a tool call. Our code checks it before anything runs, and a person confirms schedule changes.</Concept>
 
@@ -157,8 +182,13 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
     <hr className="divider" />
     <form className="section" onSubmit={(event) => void send(event)}>
       <div className="segmented" role="group" aria-label="Dispatcher mode">
-        <button type="button" className="pill" aria-pressed={direct} disabled={busy} onClick={() => setDirect(true)}>Direct tools</button>
-        <button type="button" className="pill" aria-pressed={!direct} disabled={busy} onClick={() => setDirect(false)}>Local model</button>
+        {modes.map((item) => (
+          <button key={item} type="button" className="pill" aria-pressed={mode === item} disabled={busy} onClick={() => chooseMode(item)}>{modeLabel[item]}</button>
+        ))}
+      </div>
+      <div className="providerRow">
+        <p className="hint">{gemini?.keySaved ? "Gemini: key saved, " + (gemini.model ?? "default model") : "Gemini: no key saved"}</p>
+        <button type="button" className="pill" disabled={busy || !gemini} onClick={() => setSetupOpen(true)}>Set up provider</button>
       </div>
       <label className="field"><span>Request</span>
         <textarea className="textarea" value={text} required={!direct} maxLength={4000} rows={2}
@@ -167,9 +197,11 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
       {direct && <label className="field"><span>Tool action JSON</span>
         <textarea className="textarea code" value={action} required rows={7} spellCheck={false} onChange={(event) => setAction(event.target.value)} />
       </label>}
-      {!direct && <p className="hint">Local model mode needs the Qwen 2B weights on this machine. Without them the backend answers that the model is unavailable.</p>}
+      {mode === "local" && <p className="hint">Local model mode needs the Qwen 2B weights on this machine. Without them the backend answers that the model is unavailable.</p>}
+      {mode === "gemini" && <p className="hint">Your request and the tool results are sent to Google. Every tool call is still checked here before it runs.</p>}
       <button type="submit" className="button primary" disabled={busy}>{busy ? "Running…" : "Send request"}</button>
     </form>
+    {setupOpen && gemini && <GeminiSetup status={gemini} onStatus={setGemini} onClose={() => setSetupOpen(false)} />}
     {error && <Notice tone="error">{error}</Notice>}
 
     {history.length > 0 && <div className="history" aria-label="Dispatch history" aria-live="polite">

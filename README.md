@@ -37,12 +37,13 @@ python RunAll.py --quick --no-llm --only risk bn --set riskLambda=2.5 --output-d
 
 ## LLM dispatcher
 
-The dispatcher evaluation runs 73 tagged requests (20 OEL, 13 project, 40 teacher prompts from `prompts.md`) through prompt, model, parser, validator and tools, then logs every failure. Three backends share one pipeline:
+The dispatcher evaluation runs 73 tagged requests (20 OEL, 13 project, 40 teacher prompts from `prompts.md`) through prompt, model, parser, validator and tools, then logs every failure. The backends share one pipeline:
 
 - `fake`: scripted replies with deliberate mistakes (wrong tool, invented argument, malformed JSON, unrefused trap). Needs no model; use it to check the harness.
 - `direct`: always emits the expected calls. It is the harness ceiling and should pass every case.
 - `qwen`: the local Qwen3.5-2B model through transformers on CPU, greedy decoding, thinking disabled. It takes 25 to 125 s per reply because transformers runs the linear-attention layers in plain PyTorch.
 - `llama`: the same model as a quantised GGUF served by llama.cpp (`llama-server`), about 20 to 25 tokens per second on 6 CPU threads. This is the backend to use for results and the demo.
+- `gemini`: Google Gemini over the internet, as an optional backup and comparison point. It needs an API key.
 
 ```
 python -m experiments.LlmExperiments --backend fake --retry
@@ -68,6 +69,12 @@ export RASTA_LLAMA_SERVER=/path/to/llama.cpp/build/bin/llama-server RASTA_GGUF=/
 python -m experiments.LlmExperiments --backend llama --retry --prompt v5 --budget 12 --ground --one-simulate --tag mine
 ```
   `--prompt v1..v6` picks the system prompt, `--budget S` stops new model calls after S seconds per request, `--ground` refuses integers the request never mentions and a simulation nobody asked for, `--one-simulate` refuses a second simulate call and any identical repeated call, `--grammar` constrains replies with a GBNF grammar, `--tag` names the output files, `--resume` continues from `outputs/llm_checkpoint*.jsonl`, `--cases a,b` runs a subset. `python -m experiments.LlmCompare a=file.jsonl b=file.jsonl` compares runs case by case.
+- Gemini route: put the key in `GEMINI_API_KEY` for this terminal only (`read -s` keeps it out of the shell history), then run
+```
+read -rs GEMINI_API_KEY && export GEMINI_API_KEY
+python -m experiments.LlmExperiments --backend gemini --retry --prompt v5 --budget 12 --resume
+```
+  These are the settings of the 53/73 local run. The 73 cases take about 130 to 150 requests, and never more than 219 without retries after a limit. `--rpm N` sets the requests per minute (default 8; your limits are listed in Google AI Studio) and `--gemini-model NAME` picks the model (default `gemini-3.5-flash-lite`). After a rate limit it waits and tries again. At the daily limit it stops, and the same command continues where it stopped. Waiting is not counted in the latency columns. Files are named after the model, for example `llm_summary_gemini_gemini-3.5-flash-lite.csv`.
 - Outputs: `llm_summary.csv` (pass rate with Wilson 95% interval per suite, tool and category, failure counts and latency), `llm_failures.csv` (one row per bad attempt) and `llm_cases.csv`. The fake and direct backends write `_fake` and `_direct` files, so they never mix with model results.
 - `--backend qwen` stops with a clear message when the packages or weights are missing. `RunAll.py` runs the model only when it is ready, and skips it otherwise.
 - Real `query_risk` and risk-aware `plan_route` calls need `bn_runs.csv` from `python -m experiments.RiskExperiments`; without it they return marked stubs.
@@ -78,6 +85,18 @@ The Dispatcher screen uses the pruned model through llama.cpp when these two fil
 - `models/llama-server`: the llama.cpp server program
 
 `RASTA_GGUF` and `RASTA_LLAMA_SERVER` point at other copies. Without them the screen falls back to the original weights, which are slower. The model starts loading when the Dispatcher screen opens. A simulation runs only if the request asks for one, and only once per request.
+
+### Gemini on the Dispatcher screen
+
+The local model is the main mode. Gemini is a third choice next to it:
+
+1. Open **Dispatcher** and press **Set up provider** (or choose **Gemini** with no key saved).
+2. Paste a key from [Google AI Studio](https://aistudio.google.com/apikey) and press **Test and save**. This makes one small request. The model list then shows the Gemini models the key can use.
+3. Choose **Gemini**, type a request and send it. The tool call, checks, result and **Confirm repair proposal** work as with the local model.
+
+- Every answer shows the mode and model that produced it. A wrong key, no internet, a rate limit or a timeout gives a message, and the app never switches modes by itself.
+- Google receives the system prompt, the request and the tool results. The group stamp, member names and CMS IDs are removed first. On the free tier Google may use this data to improve its products.
+- The key is encrypted with the system keyring (Electron `safeStorage`) in the app's user-data folder. Without a keyring it is kept only until the app closes, and the setup window says so. The backend holds it in memory, accepts it only from this machine and never returns it.
 
 Run the API (FastAPI) for the frontend:
 ```
@@ -106,8 +125,8 @@ npm run dev
 - Overrides: `RASTA_API_PORT` (default 8000), `RASTA_PYTHON` (interpreter path), `RASTA_REPO` (repository folder, needed by a packaged build that is not inside the repository).
 - `npm run dev` runs Electron with hot reload. `npm run typecheck` runs strict `tsc --noEmit` on the main, preload and renderer code. `npm run build` type-checks and builds into `frontend/out/`.
 - `npm run package:linux` writes an AppImage to `frontend/release/`. Run `npm run package:win` on Windows for the NSIS installer (`npm run package` builds both, but the Windows target needs Windows or Wine). The package does not bundle Python: set `RASTA_REPO` or keep the AppImage inside the repository.
-- Screens: Map & routes (search algorithm, heuristic, expanded cells), Schedule (CSP status, assignment grid, confirmed repair proposals), Risk (slot, stop, Bayesian evidence, heat map, plain vs risk-aware route), Fleet day (fleet-day and single-vehicle rival replays, normal or disrupted), Dispatcher (direct tools or the local model, route drawing, confirmed reschedules) and Parameters (change terrain costs, stops, slip, λ, fleet settings and disruptions live, or reset them). Every screen shows the group stamp.
-- The renderer has no Node access: `contextIsolation` and the sandbox are on, and all API calls go through a two-method preload bridge to the main process.
+- Screens: Map & routes (search algorithm, heuristic, expanded cells), Schedule (CSP status, assignment grid, confirmed repair proposals), Risk (slot, stop, Bayesian evidence, heat map, plain vs risk-aware route), Fleet day (fleet-day and single-vehicle rival replays, normal or disrupted), Dispatcher (direct tools, the local model or Gemini, route drawing, confirmed reschedules) and Parameters (change terrain costs, stops, slip, λ, fleet settings and disruptions live, or reset them). Every screen shows the group stamp.
+- The renderer has no Node access: `contextIsolation` and the sandbox are on, and all API calls go through a small preload bridge to the main process. A Gemini key can be sent in through it, but not read back.
 
 ### Risk panel
 

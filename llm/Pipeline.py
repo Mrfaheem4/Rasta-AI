@@ -53,24 +53,28 @@ class TimedBackend:
     def __init__(self, backend, budgetSeconds=None):
         self.backend = backend
         self.budgetSeconds = budgetSeconds
-        self.began = perf_counter()
+        self.began = self.clock()
         self.calls = 0
         self.seconds = 0.0
         self.promptSeconds = 0.0
         self.decodeSeconds = 0.0
         self.budgetHit = False
 
+    def clock(self):
+        """Running time without the pauses a rate-limited backend makes on purpose."""
+        return perf_counter() - getattr(self.backend, "waitedSeconds", 0.0)
+
     def __call__(self, messages):
         hasResult = any(m["content"].startswith("Observation: {") for m in messages if m["role"] == "user")
-        if self.budgetSeconds is not None and hasResult and perf_counter() - self.began > self.budgetSeconds:
+        if self.budgetSeconds is not None and hasResult and self.clock() - self.began > self.budgetSeconds:
             self.budgetHit = True
             return finalReply("Time limit reached; the last tool result above is the answer.", "Stop.")
-        start = perf_counter()
+        start = self.clock()
         try:
             return self.backend.generate(messages)
         finally:
             self.calls += 1
-            self.seconds += perf_counter() - start
+            self.seconds += self.clock() - start
             timings = getattr(self.backend, "lastTimings", None)
             if timings:
                 self.promptSeconds += timings["promptSeconds"]
@@ -92,7 +96,6 @@ def runCase(
     singleCall=(),
 ) -> dict:
     timed = TimedBackend(backend, budgetSeconds)
-    start = perf_counter()
     run = runDispatcher(
         {"text": case.text},
         timed,
@@ -104,7 +107,7 @@ def runCase(
         grounded=grounded,
         singleCall=singleCall,
     )
-    elapsed = perf_counter() - start
+    elapsed = timed.clock() - timed.began
     score = scoreCase(case, run, checkResults=toolMode == "real", trapMode=trapMode)
     return {
         "case": case,

@@ -311,6 +311,8 @@ export interface DispatchOptions extends Stamped {
 export interface DispatchRequest {
   text: string;
   directAction?: ToolAction;
+  /** Which model reads the text. The backend never switches to the other one. */
+  provider?: "local" | "gemini";
 }
 
 export interface ConfirmRequest {
@@ -343,17 +345,22 @@ export interface RescheduleProposal {
   assignmentsTried: number;
 }
 
+export type DispatchMode = "direct" | "local" | "gemini";
+
 export type DispatchStatus =
   | "completed"
   | "pending"
   | "rejected"
   | "toolError"
   | "modelUnavailable"
+  | "providerError"
   | "answered"
   | "expired";
 
 export interface DispatchEnvelope extends Stamped {
   status: DispatchStatus;
+  /** Null only for an approval the backend no longer knows. */
+  answeredBy: { mode: DispatchMode; model: string | null } | null;
   toolCall: ToolAction | null;
   validation: { ok: boolean | null; reason: string | null };
   needsConfirm: boolean;
