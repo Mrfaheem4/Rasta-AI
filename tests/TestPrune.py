@@ -7,6 +7,7 @@ gguf = pytest.importorskip("gguf")
 pytest.importorskip("tokenizers")
 
 from prune.KeepList import byteDecoder, evaluationFiles, keepFile, wordForms  # noqa: E402
+from prune.PruneFfn import chooseUnits  # noqa: E402
 from prune.PruneVocab import prune, readKeep  # noqa: E402
 
 
@@ -57,3 +58,10 @@ def testKeepListHasEveryByteAndSpecialToken():
 def testEvaluationFilesAreNotASource():
     assert {"prompts.md", "llm/Cases.py", "llm/Requests.py"} <= evaluationFiles
     assert wordForms(["van"]) == {"van", " van", "Van", " Van", "VAN", " VAN"}
+
+
+def testFfnPruningDropsTheLeastImportantUnits():
+    down = np.array([[1.0, 2.0, 0.1, 1.0], [0.0, 1.0, 0.1, 1.0]], dtype=np.float32)
+    keep, lost = chooseUnits(down, np.array([1.0, 1.0, 1.0, 0.0]), 2)
+    assert keep.tolist() == [0, 1]  # unit 2 has tiny weights and unit 3 never fires
+    assert 0 < lost < 0.01

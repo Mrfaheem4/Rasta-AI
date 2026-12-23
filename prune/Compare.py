@@ -144,25 +144,53 @@ def baseReplies(base: Path, texts: list[str], threads: int, cache: Path | None) 
     return replies
 
 
+def decision(text: str) -> str:
+    """What the dispatcher would act on: the tool call, a final answer, or neither."""
+    found = text.partition("Action:")[2]
+    if "{" not in found:
+        return "final" if "Final:" in text else "nothing"
+    found = found[found.index("{") :]
+    for ending in ("", "}}", "}"):  # the server cuts the stop string "}}" off the reply
+        try:
+            call = json.JSONDecoder().raw_decode(found + ending)[0]
+            return json.dumps([call.get("tool"), call.get("args")], sort_keys=True)
+        except (json.JSONDecodeError, AttributeError):
+            continue
+    return "unreadable"
+
+
+def reportDecisions(before: list[dict], after: list[dict]):
+    """First turns only: a second turn depends on the first and may not exist for both models."""
+    new = {reply["name"]: decision(reply["text"]) for reply in after}
+    pairs = [(r["name"], decision(r["text"]), new[r["name"]]) for r in before if "[turn 2]" not in r["name"]]
+    for name, old, now in pairs:
+        if old != now:
+            print(f"decision changed: {name}\n    base:   {old}\n    pruned: {now}")
+    print(f"{sum(old == now for _, old, now in pairs)} of {len(pairs)} first decisions unchanged")
+
+
 def checkReplies(base: Path, pruned: Path, threads: int, out: Path | None, cache: Path | None) -> bool:
     texts = [line for line in textsFile.read_text(encoding="utf-8").splitlines() if line]
     before = baseReplies(base, texts, threads, cache)
     after = converse(pruned, texts, threads)
     if out:
         out.write_text(json.dumps({"base": before, "pruned": after}, indent=1), encoding="utf-8")
+    new = {reply["name"]: reply for reply in after}
+    pairs = [(old, new[old["name"]]) for old in before if old["name"] in new]
     different = 0
-    for old, new in zip(before, after, strict=False):
-        if old["text"] != new["text"]:
+    for old, now in pairs:
+        if old["text"] != now["text"]:
             different += 1
-            print(f"\nDIFFERENT {old['name']}\n  base:   {old['text']!r}\n  pruned: {new['text']!r}")
+            print(f"\nDIFFERENT {old['name']}\n  base:   {old['text']!r}\n  pruned: {now['text']!r}")
     # A smaller vocabulary spreads the softmax over fewer tokens, so compare gaps between scores.
-    gaps = [abs((a[0][1] - a[1][1]) - (b[0][1] - b[1][1])) for old, new in zip(before, after, strict=False)
-            if old["text"] == new["text"] for a, b in zip(old["steps"], new["steps"], strict=False)
+    gaps = [abs((a[0][1] - a[1][1]) - (b[0][1] - b[1][1])) for old, now in pairs
+            if old["text"] == now["text"] for a, b in zip(old["steps"], now["steps"], strict=False)
             if [x[0] for x in a[:2]] == [x[0] for x in b[:2]]]  # fmt: skip
-    print(f"{len(before)} replies, {different} different; largest change in the top-2 gap over "
+    print(f"{len(pairs)} replies, {different} different; largest change in the top-2 gap over "
           f"{len(gaps)} steps: {max(gaps, default=0):.4f}")  # fmt: skip
     for name, runs in (("base", before), ("pruned", after)):
         print(name, f"{sum(r['tokens'] for r in runs) / sum(r['seconds'] for r in runs):.1f} tok/s decode")
+    reportDecisions(before, after)
     return different == 0
 
 
