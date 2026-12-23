@@ -251,7 +251,7 @@ Each traversable cell's entry cost is multiplied by 1 + λ P(delay), with λ equ
 A* rebuilds its reverse distances and MST bound on the adjusted costs. The original distances would still give a lower bound because no edge becomes cheaper.
 GET /risk returns the grid with null obstacles. GET /risk/query averages traversable cells in the requested region. Both accept optional weather, public event, and sensor outage evidence.
 The route comparison reports mean cell delay probability as exposure along the route. It is an average of trip-model probabilities associated with route cells.
-Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
+Edits through POST /params also reach the dispatcher tools. Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
 
 ### A5 fleet solver comparison
 
@@ -261,15 +261,15 @@ The stamped outputs report setup time separately from solver time, assignment co
 An empty domain proves the generated case infeasible before any assignment search. Those runs measure the feasibility checks, so their runtime curves cannot establish which solver scales better on feasible schedules.
 MRV and forward checking are useful when tight windows or vehicle capabilities restrict a few parcels first. The guided solver placed all 25 parcels in 25 assignment attempts on the feasible ablation fixture. Chronological search reached its 5,000-assignment limit.
 Min-conflicts can repair a large complete assignment when valid moves remain available, but reaching its step limit does not prove infeasibility.
-The model still uses the team's original slot-budget rule.
+The 130-unit slot length is unchanged, but tours may span several slots, so no domain is empty on the daily day (see docs/CspModel.md).
 
 ### E4 dispatch configuration comparison
 
 The comparison uses the same generated parcels and rival seed for all configurations within a normal or disrupted day.
-C0 dispatches by round robin. C1 and C2 use the same strict CSP assignment. C2 plans on the risk map for the active slot and records the original travel cost.
+C0 dispatches by round robin. C1 and C2 use the same CSP assignment: strict first, then late deferral when no fully on-time plan exists. C2 plans on the risk map for the active slot and records the original travel cost.
 The disrupted cases use the F6 repair policy at each configured event, including in C0.
 An infeasible or limited schedule has no outcome metrics. Differences are computed only for seeds where both configurations completed.
-The strict daily budget prevents a complete CSP assignment on the official parcel set, so those runs cannot establish a CSP or risk-routing benefit.
+All 60 runs completed. C1 beats C0 on the on-time rate and C2 does not beat C1; the numbers are in §9 (E4) and docs/CspModel.md.
 Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for three. The per-day CSV records infeasible cases, and the aggregate table and figure mark unavailable metrics.
 
 ## 8. Conventions
