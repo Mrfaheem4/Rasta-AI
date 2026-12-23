@@ -187,6 +187,12 @@ export interface ScheduleResult extends Stamped {
   parcels: Parcel[];
   assignments: Assignment[] | null;
   emptyDomains: number[];
+  /** Result of the CSP in which every parcel must be on time. The plan may relax it. */
+  strictStatus: SolverStatus | "unresolved";
+  /** Parcels planned to arrive after their window. */
+  late: number[];
+  /** Parcels no slot can hold, moved to the next day. */
+  deferred: number[];
   assignmentsTried: number;
   runtime: number;
 }

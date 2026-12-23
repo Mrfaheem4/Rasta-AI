@@ -443,6 +443,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .parcelChip[data-class="fragile"] { background: rgba(240, 180, 41, 0.14); color: var(--peach); }
 .parcelChip[data-class="cold_chain"] { background: rgba(56, 189, 248, 0.14); color: var(--sky); }
 .parcelChip[data-class="hazmat"] { background: rgba(229, 83, 75, 0.14); color: var(--rose); }
+.parcelChip[data-late] { box-shadow: inset 0 0 0 1px currentColor; }
 .classLegend { display: flex; flex-wrap: wrap; gap: 5px; }
 .classLegend .parcelChip { display: inline-block; margin: 0; padding: 2px 6px; }
 .disclosure summary { cursor: pointer; font-size: 12px; color: var(--peach); }
