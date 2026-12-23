@@ -133,3 +133,20 @@ def testGroundedDispatcherRejectsAnInventedSeed():
     run = runDispatcher({"text": text}, backend.generate, project=True, grounded=True, maxErrors=2)
     assert run["trace"][0]["kind"] == "invalid" and "ungrounded_value" in run["trace"][0]["observation"]
     assert run["trace"][1]["kind"] == "executed"
+
+
+def testSingleCallToolRunsOnlyOnce():
+    from llm.Backends import ScriptedBackend, actionReply, finalReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Run seeds 1 and 2"
+    replies = [actionReply("simulate", {"seed": 1}), actionReply("simulate", {"seed": 2}), finalReply("ok")]
+    run = runDispatcher(
+        {"text": text},
+        ScriptedBackend({text: replies}).generate,
+        project=True,
+        singleCall=("simulate",),
+        execute=lambda name, args: {"ok": True},
+    )
+    assert [step["kind"] for step in run["trace"]] == ["executed", "invalid", "final"]
+    assert run["toolCalls"] == 1

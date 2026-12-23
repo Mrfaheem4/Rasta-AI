@@ -90,6 +90,7 @@ def evaluate(
     budget=None,
     grammar=False,
     grounded=False,
+    oneSimulate=False,
 ):
     if backend == "qwen":
         ensureReady()
@@ -160,6 +161,7 @@ def parseArgs(argv=None):
     parser.add_argument(
         "--ground", action="store_true", help="refuse integer values the request never mentions"
     )
+    parser.add_argument("--one-simulate", action="store_true", help="a second simulate call is refused")
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -192,6 +194,7 @@ if __name__ == "__main__":
             budget=arguments.budget,
             grammar=arguments.grammar,
             grounded=arguments.ground,
+            oneSimulate=arguments.one_simulate,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )

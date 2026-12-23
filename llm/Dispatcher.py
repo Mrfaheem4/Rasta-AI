@@ -64,6 +64,7 @@ def runDispatcher(
     maxErrors=None,
     execute=None,
     grounded=False,
+    singleCall=(),
 ) -> dict:
     """Run the Thought/Action loop. Each trace step has a kind: parse, unknownTool, invalid,
     badArgs, executed, pending or final. maxErrors stops after that many rejected replies
@@ -110,6 +111,15 @@ def runDispatcher(
             observation = f"unknown tool {action['tool']!r}; available: {sorted(available)}"
         else:
             name, args = action["tool"], action.get("args", {})
+            if name in singleCall and any(item["tool"] == name for item in results):
+                kind = "invalid"
+                observation = f"{name} already ran once for this request; reply with Final now"
+                record(kind, thought, action, observation, reply)
+                messages.append({"role": "user", "content": "Observation: " + observation})
+                errors += 1
+                if maxErrors is not None and errors >= maxErrors:
+                    break
+                continue
             if project:
                 ok, problems, fixed = validateProjectCall(name, args, baseInstance())
             else:
