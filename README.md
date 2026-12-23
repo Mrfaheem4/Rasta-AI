@@ -12,22 +12,22 @@ an autonomous delivery agent under uncertainty and competition.
 
 ## Setup
 ```
-python -m venv .venv
-.venv\Scripts\activate
+python -m venv .venv         # python3 on Linux and macOS
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
 ## Reproduce
 ```
-python -m venv .venv
-.venv\Scripts\activate
+python -m venv .venv         # python3 on Linux and macOS
+source .venv/bin/activate    # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 python RunAll.py --no-llm   # full workloads for the available non-LLM experiments
 python RunAll.py --quick --no-llm
 python RunAll.py --quick --no-llm --set riskLambda=2.5 --output-dir outputs/viva-risk
 python RunAll.py --quick --no-llm --only risk bn --set riskLambda=2.5 --output-dir outputs/viva-risk
 ```
-- `--only MODULE ...` runs just the named modules and any they need. Names: `world`, `route`, `scenario`, `game`, `csp`, `risk`, `bn`, `fleet`, `config`, `dispatchtool`, `llm`, `plots`. Use it for a live parameter change: `world route` for a stop or terrain cost, `risk bn` for λ.
+- `--only MODULE ...` runs just the named modules and any they need. Names: `world`, `route`, `scenario`, `game`, `csp`, `minconflicts`, `risk`, `bn`, `fleet`, `config`, `dispatchtool`, `llm`, `plots`. Use it for a live parameter change: `world route` for a stop or terrain cost, `risk bn` for λ.
 - Quick runs use all six stops for routes, two-stop scenarios, short rival episodes, 300 risk trips and three CSP seeds at 20 and 47 parcels. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
 - `--set FIELD=VALUE` accepts repeatable instance overrides. Quote collections in the shell. `run_instance.csv` records the fleet size, risk weight and disruption settings used.
 - The runner writes per-module status and timing to `run_summary.csv` and audits the group stamp on generated CSVs and figures. Tables also print the stamp.
@@ -67,7 +67,7 @@ python -m experiments.LlmExperiments --backend qwen --weight-edit
 
 Run the API (FastAPI) for the frontend:
 ```
-.venv\Scripts\python.exe -m uvicorn api.Server:app --port 8000
+python -m uvicorn api.Server:app --port 8000
 ```
 
 ## Desktop app
@@ -84,7 +84,7 @@ npm run dev
 - Overrides: `RASTA_API_PORT` (default 8000), `RASTA_PYTHON` (interpreter path), `RASTA_REPO` (repository folder, needed by a packaged build that is not inside the repository).
 - `npm run dev` runs Electron with hot reload. `npm run typecheck` runs strict `tsc --noEmit` on the main, preload and renderer code. `npm run build` type-checks and builds into `frontend/out/`.
 - `npm run package:linux` writes an AppImage to `frontend/release/`. Run `npm run package:win` on Windows for the NSIS installer (`npm run package` builds both, but the Windows target needs Windows or Wine). The package does not bundle Python: set `RASTA_REPO` or keep the AppImage inside the repository.
-- Screens: Map & routes (search algorithm, heuristic, expanded cells), Schedule (CSP status, assignment grid, confirmed repair proposals), Risk (slot, stop, Bayesian evidence, heat map, plain vs risk-aware route), Fleet day (fleet-day and single-vehicle rival replays, normal or disrupted) and Dispatcher (direct tools or the local model, route drawing, confirmed reschedules). Every screen shows the group stamp.
+- Screens: Map & routes (search algorithm, heuristic, expanded cells), Schedule (CSP status, assignment grid, confirmed repair proposals), Risk (slot, stop, Bayesian evidence, heat map, plain vs risk-aware route), Fleet day (fleet-day and single-vehicle rival replays, normal or disrupted), Dispatcher (direct tools or the local model, route drawing, confirmed reschedules) and Parameters (change terrain costs, stops, slip, λ, fleet settings and disruptions live, or reset them). Every screen shows the group stamp.
 - The renderer has no Node access: `contextIsolation` and the sandbox are on, and all API calls go through a two-method preload bridge to the main process.
 
 ### Risk panel
@@ -93,7 +93,7 @@ Generate the trip dataset from the repository root with `python -m experiments.R
 
 ### Fleet day
 
-GET /day uses the CSP schedule. When no fully on-time plan exists, some parcels are planned late (`late`, `strictStatus`). GET /day?mode=roundRobin&seed=0 runs the baseline. It returns vehicle and rival positions, events, delivery outcomes and day metrics. POST /day/step accepts the same mode and seed together with a zero-based frame index. The baseline ignores delivery windows when dispatching and still counts outcomes against those windows. Vans carry unfinished loads into the next slot. Risk-aware routing can change paths while actual movement still consumes the original terrain cost. Add disrupted=true to replay the configured rush parcels, depot outage and breakdown. Run python -m experiments.FleetExperiments for stamped three-seed normal and disrupted results and the disruption log.
+GET /day uses the CSP schedule. When no fully on-time plan exists, some parcels are planned late (`late`, `strictStatus`). GET /day?mode=roundRobin&seed=0 runs the baseline, and mode=riskAware drives the CSP schedule on risk-adjusted costs (C2, needs the risk data). It returns vehicle and rival positions, events, delivery outcomes and day metrics. POST /day/step accepts the same mode and seed together with a zero-based frame index. The baseline ignores delivery windows when dispatching and still counts outcomes against those windows. Vans carry unfinished loads into the next slot. Risk-aware routing can change paths while actual movement still consumes the original terrain cost. Add disrupted=true to replay the configured rush parcels, depot outage and breakdown. Run python -m experiments.FleetExperiments for stamped three-seed normal and disrupted results and the disruption log.
 
 ### Configuration comparison
 

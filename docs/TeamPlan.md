@@ -716,7 +716,7 @@ Ask in one message early in W1; the owner records the answer in `context.md` and
 |---|---|---|---|
 | Q1 | Both PDFs say "the CMS IDs of all three members"; we are 4 and use all 4 IDs (`9dc56812`). Is that right? | Abdullah | All 4 IDs |
 | Q2 | Our dashboard is React + FastAPI; the spec names Streamlit, pygame or tkinter. Is a web dashboard acceptable? | Rehan | React (if refused: a thin Streamlit wrapper over the same API, ~1 day) |
-| Q3 | Is our third twist, load-dependent slip, approved and unique across groups? It changes the transition model, not the state or cost; is that fine for a third twist? | Faheem | Keep it |
+| Q3 | Is our third twist, load-dependent slip, approved and unique across groups? It changes the transition model, not the state or cost; is that fine for a third twist? | Faheem | Approved by the instructor (the team confirmed this on Dec 23) |
 | Q4 | Capacity 7 x 5 vans < 47 parcels: is capacity per load (vans reload at the depot) or per day? | Abdullah | Per load (D1) |
 | Q5 | What are the OEL report due date, the project report due date, the Lab 15 date, and the submission channel (LMS or GitHub link)? | Abdullah | Timeline in §7 |
 | Q6 | For the BN: is a "run" = one van trip acceptable, and may priors of the root causes be chosen by us? | Rehan | D8, R1 |

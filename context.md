@@ -8,7 +8,7 @@ Living summary of the project. Every PR updates this file.
 CS-370 Open Ended Lab: an autonomous delivery agent on a grid city. It has to cope with uncertain movement (slip) and with a competing rival. The parts are:
 - from-scratch search (BFS, UCS, DLS, IDS, Greedy, A*)
 - game search (Minimax, Alpha-Beta)
-- an LLM dispatcher using a local Qwen3.5-0.8B, edited with weight-space programming
+- an LLM dispatcher using a local Qwen3.5-2B, edited with weight-space programming
 - a FastAPI backend and an Electron + React + TypeScript desktop app (the control tower UI)
 
 ## 2. Our instance `9dc56812` (regenerated from the CMS IDs)
@@ -31,7 +31,7 @@ CS-370 Open Ended Lab: an autonomous delivery agent on a grid city. It has to co
 - **Half-speed blocker (simulator only):** the rival moves only on every 2nd turn (`rivalEvery = 2`). The game model still assumes a full-speed rival, which is deliberately pessimistic.
 
 ### Project extension (`python oel_instance.py --project <4 CMS IDs>`)
-The semester project ("Smart City Delivery Control Tower") adds the values below. They come from a different slice of the same hash, so the OEL instance above does not change. `core/Instance` does not load them yet.
+The semester project ("Smart City Delivery Control Tower") adds the values below. They come from a different slice of the same hash, so the OEL instance above does not change. `core/Instance` exposes them as `Instance.project`.
 
 | Item | Value |
 |---|---|
@@ -251,14 +251,14 @@ Each traversable cell's entry cost is multiplied by 1 + λ P(delay), with λ equ
 A* rebuilds its reverse distances and MST bound on the adjusted costs. The original distances would still give a lower bound because no edge becomes cheaper.
 GET /risk returns the grid with null obstacles. GET /risk/query averages traversable cells in the requested region. Both accept optional weather, public event, and sensor outage evidence.
 The route comparison reports mean cell delay probability as exposure along the route. It is an average of trip-model probabilities associated with route cells.
-Edits through POST /params also reach the dispatcher tools. Change λ via POST /params with the riskLambda override and reset it via POST /params/reset.
+Edits through POST /params also reach the dispatcher tools. Change λ and the other parameters on the **Parameters** screen, or via POST /params, and reset them via POST /params/reset.
 
 ### A5 fleet solver comparison
 
 Run `python -m experiments.CspExperiments` for ten seeded days at each size or add `--quick` for three seeds and separate output files.
 Both solvers receive the same generated parcel set, rival home, and slot budget for a trial. Seed zero reproduces the daily and stress instances.
 The stamped outputs report setup time separately from solver time, assignment counts, 95% confidence intervals, feasible cases, empty-domain runs, and search limits.
-An empty domain proves the generated case infeasible before any assignment search. Those runs measure the feasibility checks, so their runtime curves cannot establish which solver scales better on feasible schedules.
+No generated day has an empty domain now, so the runtimes measure the search itself: proving the on-time problem infeasible, then planning with late deferral.
 MRV and forward checking are useful when tight windows or vehicle capabilities restrict a few parcels first. The guided solver placed all 25 parcels in 25 assignment attempts on the feasible ablation fixture. Chronological search reached its 5,000-assignment limit.
 Min-conflicts can repair a large complete assignment when valid moves remain available, but reaching its step limit does not prove infeasibility.
 The 130-unit slot length is unchanged, but tours may span several slots, so no domain is empty on the daily day (see docs/CspModel.md).
@@ -298,12 +298,12 @@ Run `python -m experiments.ConfigExperiments` for ten seeds or add `--quick` for
 | A3 Backtracking | MRV, degree tie-breaking, LCV, forward checking and stamped GET /schedule implemented. Backtracking proves the on-time daily day infeasible in 8 assignments, then late deferral plans all 47 parcels with 9 late and none deferred. GET /schedule adds strictStatus, late and deferred. |
 | A4 Min-conflicts | Seeded local repair, warm starts, one-pass conflict counts, fixed assignments and late deferral implemented. On the stress day it stops at the step limit on all five seeds and plans 76 to 77 parcels, with 42 to 43 late and 51 to 52 deferred to the next day. It solves the feasible 128-parcel fixture on all seeds. |
 | A5 CSP experiments | Ten-seed comparisons at 20, 47, 80 and 128 parcels, the scaling plot and the feasible backtracking ablation are reproducible. On 47-parcel days, MRV with forward checking plans with 13.2 ± 4.8 late in 21.0 ± 13.3 s, and min-conflicts with 16.4 ± 4.5 late in 3.4 ± 1.0 s. |
-| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline, configuration comparison, and direct dispatcher checks are registered and passed in the integrated Windows quick run. All 11 non-model modules passed with `python RunAll.py --quick --no-llm`. Full-workload integration and model evaluation remain pending. |
+| A6 Experiment runner | Available modules run with per-module timing and stamped outputs. Quick mode has isolated outputs and supports instance overrides. The fleet baseline, configuration comparison, and direct dispatcher checks are registered and passed in the integrated Windows quick run. All 11 non-model modules passed with `python RunAll.py --quick --no-llm`. The full `python RunAll.py --no-llm` at `6a38758` passed all 11 modules in 2 h 20 min on a busy 8-core machine. The min-conflicts stress study is registered since then. Model evaluation remains pending. |
 | F5 Fleet day | Fleet execution, seeded round-robin baseline, metrics, GET /day and replay frames are available. The CSP day with late deferral runs in the simulator. F6 runs rush parcels, depot outages and vehicle breakdowns. Repair uses backtracking with late deferral and keeps away vans busy until they return. After the V4 breakdown, cold-chain parcels go only to V1. |
 | E4 Configuration comparison | Paired study over ten days, normal and disrupted. All 60 runs completed. On-time rate on normal days: C0 0.115 ± 0.023, C1 0.164 ± 0.019, C2 0.138 ± 0.019. On disrupted days: C0 0.082 ± 0.024, C1 0.157 ± 0.028, C2 0.145 ± 0.024. C1 beats C0 and C2 does not beat C1. |
 | E2 Dispatcher tools | Project schemas, validation, confirmation and the direct benchmark are available. The live panel supports direct tools. Local model mode requires Qwen 2B weights and the optional model dependencies. The local model benchmark remains open. |
 | F3 OEL figures and memory limits | The official six-stop route comparison and two memory-limit cases produce stamped report figures. The Part A reflex example uses measured tunnel and walking costs. All 11 non-LLM modules passed the integrated Windows quick run with the new figures. |
-| 8 Report assets | Part A and figures are available. The integrated Windows quick run generated stamped tables and figures. Final report assembly and full-workload integration remain pending. |
+| 8 Report assets | Part A and figures are available. The integrated Windows quick run generated stamped tables and figures. Final report assembly remains pending. |
 
 ## Lab 15 demo
 The E6 script is in docs/DemoScript.md. It covers the live demo, technical walkthrough, parameter drill and backup. Timed team rehearsals and the backup recording are pending.
