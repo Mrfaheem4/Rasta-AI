@@ -5,6 +5,7 @@ Examples:
   python -m experiments.LlmExperiments --backend direct --requests oel
   python -m experiments.LlmExperiments --backend qwen --requests all --retry
   python -m experiments.LlmExperiments --backend qwen --weight-edit
+  python -m experiments.LlmExperiments --backend gemini --retry --prompt v5 --budget 12 --resume
 """
 
 import argparse
@@ -16,6 +17,7 @@ from core.Output import outputDirectory
 from experiments.Stamp import printTable, writeCsv
 from llm.Backends import backendNames, makeBackend
 from llm.Cases import buildCases, suiteNames
+from llm.Gemini import GeminiError, checkModel, defaultModel
 from llm.Model import ModelUnavailableError, QwenModel, ensureReady, readinessProblems
 from llm.Pipeline import runCases, toolModes
 from llm.Prompt import promptStyles
@@ -39,9 +41,9 @@ def labelled(records, label):
     return records
 
 
-def variants(backend, cases, editedModel, weightEdit, options, suffix, grammar=False):
+def variants(backend, cases, editedModel, weightEdit, options, suffix, grammar=False, **remote):
     """Yield (label, backend object) pairs. The weight edit is tuned on the tuning split only."""
-    base = makeBackend(backend, cases, grammar=grammar)
+    base = makeBackend(backend, cases, grammar=grammar, **remote)
     if backend != "qwen":
         yield backend, base
         return
@@ -91,9 +93,16 @@ def evaluate(
     grammar=False,
     grounded=False,
     oneSimulate=False,
+    geminiModel=None,
+    perMinute=8.0,
 ):
+    remote = {}
     if backend == "qwen":
         ensureReady()
+    if backend == "gemini":  # the model is part of the file names, so --resume never mixes two models
+        model = checkModel(geminiModel or defaultModel)
+        tag = f"{model}-{tag}" if tag else model
+        remote = {"geminiModel": model, "perMinute": perMinute}
     cases = buildCases(selection, limit if limit is not None else (quickLimit if quick else None))
     if caseIds:
         cases = [case for case in cases if case.id in caseIds]
@@ -112,7 +121,7 @@ def evaluate(
     }
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
-    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix, grammar):
+    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix, grammar, **remote):
         records += labelled(
             runCases(
                 cases, model, log=lambda line: print(line, flush=True), checkpoint=checkpoint, **options
@@ -164,6 +173,8 @@ def parseArgs(argv=None):
         "--ground", action="store_true", help="refuse integer values the request never mentions"
     )
     parser.add_argument("--one-simulate", action="store_true", help="a second simulate call is refused")
+    parser.add_argument("--gemini-model", help=f"gemini backend: model name (default {defaultModel})")
+    parser.add_argument("--rpm", type=float, default=8.0, help="gemini backend: requests per minute")
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -174,6 +185,8 @@ def parseArgs(argv=None):
     args = parser.parse_args(argv)
     if (args.weight_edit or args.edited_model) and args.backend != "qwen":
         parser.error("--weight-edit and --edited-model need --backend qwen")
+    if args.rpm <= 0:
+        parser.error("--rpm must be positive")
     return args
 
 
@@ -197,9 +210,15 @@ if __name__ == "__main__":
             grammar=arguments.grammar,
             grounded=arguments.ground,
             oneSimulate=arguments.one_simulate,
+            geminiModel=arguments.gemini_model,
+            perMinute=arguments.rpm,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )
     except ModelUnavailableError as error:
         print(error, file=sys.stderr)
         sys.exit(2)
+    except GeminiError as error:
+        print(f"Stopped: {error.reason}", file=sys.stderr)
+        print("Finished cases are saved. Run the same command with --resume to continue.", file=sys.stderr)
+        sys.exit(3)
