@@ -10,7 +10,8 @@ Urdu, so we removed the words we never need.
 1. `KeepList.py` writes `KeepList.tsv` (80,618 tokens, each with the reason it is kept): everything in the
    project's docs and code, an English dictionary in several forms, casual spellings, Roman Urdu, all
    punctuation, digits and spaces, every single byte (so any text can still be typed), and all special tokens.
-   The evaluation cases are never used to choose words.
+   The evaluation cases are not a source. The project docs quote two of them (project-08 and project-11), so
+   the words of those two were seen.
 2. `PruneVocab.py` copies the kept rows byte for byte and drops the unused MTP block. The 24 layers are
    unchanged, so scores for kept words are the same as before.
 3. `Compare.py` checks that claim: token ids for all 73 cases, and greedy replies on `Texts.txt`.
@@ -54,12 +55,38 @@ Quiet machine, 6 threads, 5 requests, system prompt cached. "Decisions" counts f
 | Vocabulary + 8% narrower FFN, Q4_K_M | 1.46B | 950 MB | 72.1 | 25.4 | 2.2 | 23/40 |
 | Vocabulary cut, Q4_0 | 1.54B | 913 MB | 63.1 | 26.6 | 3.1 | 17/40 |
 
-Accuracy on the 73 cases: pending the final prompt.
+## Accuracy on the 73 cases
 
-The target is 20 to 30 tok/s and 10 to 20 s for a whole prompt, without model loading. The vocabulary cut
-meets the first, so the lossy variants are kept only as comparison points. Whole prompts are slowed mainly
-by the route tool's `path` list, up to 1,661 of the 1,793 tokens the model reads back. Leaving it out of the
-observation is estimated (not yet measured) to bring the median from about 18 s to 7 s on the v2 prompt.
+Prompt v5, 6 threads, 12 s time check, quiet machine. Half of the cases (37) were used to tune the prompt.
+
+| | Unpruned | Vocabulary cut |
+|---|---|---|
+| Passed | 53 (73%) | 53 (73%) |
+| planRoute / plan_route | 25 of 31 / 1 of 5 | 25 of 31 / 1 of 5 |
+| simulate / reschedule | 6 of 8 / 4 of 9 | 6 of 8 / 4 of 9 |
+| query_risk / tunnelShortcut | 6 of 7 / 4 of 4 | 6 of 7 / 4 of 4 |
+| Refusal or question | 7 of 9 | 7 of 9 |
+| Unsafe calls | teacher-T06, teacher-T08 | the same two |
+| Seconds per prompt, median / slowest | 9.3 / 29.2 | 9.9 / 26.9 |
+| Within 20 s | 69 of 73 | 71 of 73 |
+
+No case was gained or lost, and 70 of 73 runs are word for word the same. **The vocabulary cut is accepted.**
+The narrower model and Q4_0 were not scored on the cases: they changed too many of our own 40 decisions.
+
+The target is 20 to 30 tok/s and at most 20 s for a whole prompt, without model loading. The vocabulary cut
+meets the first. Two prompts still go over 20 s. The two unsafe calls also happen without pruning, so
+they need a check in the dispatcher.
+
+`python -m prune.Flips <unpruned results> <pruned results>` prints this comparison.
+
+## Weight-space edit (not finished)
+
+`WeightProgram.py` removes 512 of 6,144 hidden units per layer and rewrites the output weights of the rest to
+make up for them, using forward passes only. On held-out text it cut the error of the layers we measured by
+about 30 to 60% compared with plain removal. We stopped it before a full model was built, so its accuracy is
+unknown. The idea of editing weights directly is from Takehi, Teoh, Zhang and Khattab, "Sparks of Weight-Space
+Programming" (2026), which does not cover pruning. The rewrite is close to known retraining-free pruning such
+as Olica (ICML 2025, arXiv 2506.08436).
 
 ## Good to know
 
