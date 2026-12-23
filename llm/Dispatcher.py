@@ -126,11 +126,7 @@ def runDispatcher(
                 ok, problems, fixed = (
                     validateCall(name, args, baseInstance()) if validate else (True, [], args)
                 )
-            if (
-                ok
-                and name in singleCall
-                and any(item["tool"] == name and item["args"] == fixed for item in results)
-            ):
+            if ok and singleCall and any(item["tool"] == name and item["args"] == fixed for item in results):
                 ok, problems = False, [f"repeated_call: the same {name} call already ran; reply with Final"]
             if ok and grounded:
                 problems = groundingProblems(fixed, request["text"], name)
