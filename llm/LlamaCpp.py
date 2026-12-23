@@ -22,6 +22,7 @@ serverEnv = "RASTA_LLAMA_SERVER"
 urlEnv = "RASTA_LLAMA_URL"
 contextEnv = "RASTA_LLAMA_CTX"
 stopStrings = ["\nObservation:"]
+startedServers: list[subprocess.Popen] = []
 
 
 def serverBinary() -> str | None:
@@ -47,6 +48,20 @@ def llamaProblems() -> list[str]:
     if path is None or not path.is_file() or path.stat().st_size == 0:
         problems.append(f"no GGUF file: set {ggufEnv} to a quantised Qwen3.5-2B .gguf (see README)")
     return problems
+
+
+def stopServers():
+    """Stop every llama-server this process started, including one that is still loading.
+
+    atexit is not enough: uvicorn ends itself with the signal it received, which skips atexit."""
+    while startedServers:
+        process = startedServers.pop()
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
 
 
 def freePort() -> int:
@@ -103,6 +118,7 @@ class LlamaBackend:
             "--no-webui",
         ]  # fmt: skip
         self.process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        startedServers.append(self.process)
         atexit.register(self.close)
 
     def waitUntilReady(self, timeout: float = 300.0):

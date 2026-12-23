@@ -1,5 +1,6 @@
 import itertools
 import threading
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import APIRouter, FastAPI, HTTPException
@@ -14,11 +15,19 @@ from api.ScheduleRoutes import scheduleRouter
 from api.Session import Session
 from api.SimSession import SimSession
 from core.Config import stampLine
+from llm.LlamaCpp import stopServers
 from world import DeliveryProblem
 from world.Heuristics import exactNearest, manhattanFarthest, manhattanNearest, tunnelMst
 from world.Recorder import Recorder
 
-app = FastAPI(title="Rasta-AI")
+
+@asynccontextmanager
+async def lifespan(app):
+    yield
+    stopServers()  # otherwise the language model keeps running after the app is closed
+
+
+app = FastAPI(title="Rasta-AI", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
