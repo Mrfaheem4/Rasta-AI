@@ -56,6 +56,11 @@ Quiet machine, 6 threads, 5 requests, system prompt cached. "Decisions" counts f
 
 Accuracy on the 73 cases: pending the final prompt.
 
+The target is 20 to 30 tok/s and 10 to 20 s for a whole prompt, without model loading. The vocabulary cut
+meets the first, so the lossy variants are kept only as comparison points. Whole prompts are slowed mainly
+by the route tool's `path` list, up to 1,661 of the 1,793 tokens the model reads back. Leaving it out of the
+observation is estimated (not yet measured) to bring the median from about 18 s to 7 s on the v2 prompt.
+
 ## Good to know
 
 - Replies change slightly between 3, 4 and 6 threads on the same file (rounding). Compare models only at
