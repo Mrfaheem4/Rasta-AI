@@ -5,7 +5,6 @@ import ast
 import importlib
 import importlib.util
 import inspect
-import math
 import time
 import traceback
 from pathlib import Path
@@ -31,6 +30,15 @@ modules = [
     "experiments.LlmExperiments",
     "experiments.Plots",
 ]
+# Short names for --only, and the modules whose output files each one reads.
+shortNames = {name.split(".")[1].removesuffix("Experiments").lower(): name for name in modules}
+needs = {
+    "bn": ("risk",),
+    "config": ("risk",),
+    "dispatchtool": ("risk",),
+    "llm": ("risk",),
+    "plots": ("route",),
+}
 
 
 def runModule(name, quick, instance, backend="auto"):
@@ -38,6 +46,14 @@ def runModule(name, quick, instance, backend="auto"):
     parameters = inspect.signature(main).parameters
     options = {"quick": quick, "instance": instance, "backend": backend}
     main(**{name: value for name, value in options.items() if name in parameters})
+
+
+def selectModules(names):
+    """Modules to run for --only, in the normal order and with the modules they depend on."""
+    if not names:
+        return modules
+    chosen = {*names, *(needed for name in names for needed in needs.get(name, ()))}
+    return [module for name, module in shortNames.items() if name in chosen]
 
 
 def readOverrides(items):
@@ -51,15 +67,7 @@ def readOverrides(items):
         except (SyntaxError, ValueError):
             overrides[key] = raw
     instance = Instance.load(**overrides)
-    project = instance.project
-    if (
-        not isinstance(project.riskLambda, (float, int))
-        or not math.isfinite(project.riskLambda)
-        or project.riskLambda < 0
-    ):
-        raise ValueError("riskLambda must be a finite non-negative number")
-    if type(project.fleetSize) is not int or not 1 <= project.fleetSize <= len(project.vehicleCapabilities):
-        raise ValueError("fleetSize must fit the generated vehicle capability list")
+    instance.project.check()
     return instance
 
 
@@ -90,6 +98,13 @@ def main():
     parser.add_argument(
         "--set", action="append", default=[], metavar="FIELD=VALUE", help="override an instance field"
     )
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        choices=shortNames,
+        metavar="MODULE",
+        help="run only these modules and the ones they need: " + ", ".join(shortNames),
+    )
     parser.add_argument("--output-dir", type=Path, help="write this run's artifacts to this directory")
     args = parser.parse_args()
     try:
@@ -116,7 +131,7 @@ def main():
             ],
         )
 
-        for name in modules:
+        for name in selectModules(args.only):
             if name == "experiments.LlmExperiments" and args.no_llm:
                 print(f"[skip] {name}: --no-llm")
                 summary.append((name, "skipped by request", 0.0))

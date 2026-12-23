@@ -9,7 +9,15 @@ from world.CityGrid import cityGrid
 from world.CityMap import rawOsmPath
 from world.Heuristics import StopDistances
 
-fieldNames = {f.name for f in dataclasses.fields(Instance)} | {"riskLambda", "fleetSize"}
+projectNames = {
+    "riskLambda",
+    "fleetSize",
+    "vehicleCapacity",
+    "chargingBays",
+    "parcelsPerDay",
+    "disruptions",
+}
+fieldNames = {f.name for f in dataclasses.fields(Instance)} | projectNames
 readOnly = {"instanceId", "grid", "project"}
 demoNote = "real-city demo: numbers differ from the CMS-ID instance"
 
@@ -54,6 +62,8 @@ class Session:
             normalized["stops"] = tuple(tuple(cell) for cell in normalized["stops"])
         if "terrainCost" in normalized:  # a partial edit such as {"road": 4} keeps the other costs
             normalized["terrainCost"] = {**self.instance.terrainCost, **normalized["terrainCost"]}
+        if "disruptions" in normalized:
+            normalized["disruptions"] = tuple(tuple(event) for event in normalized["disruptions"])
         candidate = {**self.overrides, **normalized}
         instance = self.buildInstance(candidate)
         checkNumbers(instance)
@@ -109,19 +119,16 @@ def checkNumbers(instance: Instance) -> None:
     def isNumber(value) -> bool:
         return type(value) in (int, float) and math.isfinite(value)
 
-    costs, project = instance.terrainCost, instance.project
+    costs = instance.terrainCost
     if len(costs) != 4 or not all(isNumber(cost) and cost > 0 for cost in costs.values()):
         raise ValueError("terrainCost needs a positive number for each of road, grass, mud and ford")
     for name in ("slipProbability", "slipPerParcel", "slipCap"):
         value = getattr(instance, name)
         if not isNumber(value) or not 0 <= value <= 1:
             raise ValueError(f"{name} must be a number from 0 to 1")
-    if not isNumber(project.riskLambda) or project.riskLambda < 0:
-        raise ValueError("riskLambda must be a finite non-negative number")
     if type(instance.adversaryDepth) is not int or instance.adversaryDepth < 1:
         raise ValueError("adversaryDepth must be a whole number of at least 1")
-    if type(project.fleetSize) is not int or not 1 <= project.fleetSize <= len(project.vehicleCapabilities):
-        raise ValueError(f"fleetSize must be a whole number from 1 to {len(project.vehicleCapabilities)}")
+    instance.project.check()
 
 
 def checkCells(instance: Instance) -> None:

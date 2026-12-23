@@ -1,4 +1,3 @@
-from dataclasses import replace
 from functools import partial
 from time import perf_counter
 
@@ -173,8 +172,6 @@ def budgetComparison(world, instance, distances, quick=False):
 def main(quick=False, instance=None):
     print(stampLine)
     instance = instance if instance is not None else Instance.load()
-    if quick:
-        instance = replace(instance, stops=instance.stops[:2])
     world = World(instance)
     problem = DeliveryProblem(world)
     distances = StopDistances(world)

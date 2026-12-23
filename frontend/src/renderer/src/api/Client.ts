@@ -82,8 +82,8 @@ export const api = {
   setMode: (body: ModeRequest) => call<Instance>("POST", "/mode", body),
   plan: (body: PlanRequest, signal?: AbortSignal) => call<PlanResult>("POST", "/plan", body, signal),
 
-  simStart: (body: SimRequest) => call<SimStart>("POST", "/sim/start", body),
-  simStep: (simId: number, steps = 1) => call<SimStep>("POST", "/sim/step", { simId, steps }),
+  simStart: (body: SimRequest, signal?: AbortSignal) => call<SimStart>("POST", "/sim/start", body, signal),
+  simStep: (simId: number, steps = 1, signal?: AbortSignal) => call<SimStep>("POST", "/sim/step", { simId, steps }, signal),
   simRun: (body: SimRequest, signal?: AbortSignal) => call<SimRun>("POST", "/sim/run", body, signal),
 
   risk: (slot: number, evidence: RiskEvidence = {}, signal?: AbortSignal) =>

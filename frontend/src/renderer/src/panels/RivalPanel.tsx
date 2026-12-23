@@ -254,8 +254,17 @@ export function RivalPanel({ active = true, instance, onReplay }: {
     setLoading(true);
     try {
       if (!fleet) {
-        const result = await api.simRun({ rival, seed: 0, maxSteps: 60 }, controller.signal);
-        setEpisode({ kind: "single", frames: result.frames, outcome: result.outcome });
+        // Fetch the game in short chunks: a full game can outlast the request timeout. Playback can start at once.
+        const start = await api.simStart({ rival, seed: 0 }, controller.signal);
+        let frames = [start.frame];
+        let done = start.frame.done;
+        while (!done) {
+          const step = await api.simStep(start.simId, 20, controller.signal);
+          frames = [...frames, ...step.frames];
+          const latest = frames[frames.length - 1];
+          done = !latest || latest.done || step.frames.length === 0;
+          setEpisode({ kind: "single", frames, outcome: latest?.outcome });
+        }
         return;
       }
       const result = await api.day(scheduler, 0, disrupted, controller.signal);
@@ -277,7 +286,7 @@ export function RivalPanel({ active = true, instance, onReplay }: {
 
   const headItems = episode?.kind === "fleet"
     ? ["Replay loaded", episode.frames.length + " frames", disrupted ? "Disrupted day" : "Normal day"]
-    : episode ? ["Replay loaded", episode.frames.length + " turns", episode.outcome === "unfinished" ? "Preview, not a full game" : "Outcome " + (episode.outcome ?? "open")]
+    : episode ? ["Replay loaded", episode.frames.length + " turns", loading ? "Still simulating" : episode.outcome === "unfinished" ? "Preview, not a full game" : "Outcome " + (episode.outcome ?? "open")]
     : [fleet ? "Five vans, one rival" : "One vehicle, one rival", "Seed 0"];
 
   return <>
@@ -314,7 +323,7 @@ export function RivalPanel({ active = true, instance, onReplay }: {
         </select>
       </label>}
       <button type="button" className="button primary" disabled={loading} onClick={() => void loadEpisode()}>
-        {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
+        {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run full game"}
       </button>
       {loading && <TimedLoading label="Running simulation…" />}
       {error && <Notice tone="error">{error}</Notice>}

@@ -70,9 +70,9 @@ Have a teammate pick one row. Spend one minute identifying the parameter, up to 
 | Breakdown | In **Dispatcher → Direct tools**, select the V4 repair sample, change the JSON vehicle to 1 and update the request text, then send and confirm. | The proposal excludes V1 from future assignments and lists any deferred parcels. |
 
 ```sh
-python RunAll.py --quick --no-llm --set "terrainCost={'road':4,'grass':6,'mud':7,'ford':9}" --output-dir outputs/viva-road
-python RunAll.py --quick --no-llm --set slipProbability=0.1 --output-dir outputs/viva-slip
-python RunAll.py --quick --no-llm --set riskLambda=0 --output-dir outputs/viva-risk-zero
+python RunAll.py --quick --no-llm --only world route --set "terrainCost={'road':4,'grass':6,'mud':7,'ford':9}" --output-dir outputs/viva-road
+python RunAll.py --quick --no-llm --only game risk --set slipProbability=0.1 --output-dir outputs/viva-slip
+python RunAll.py --quick --no-llm --only risk bn --set riskLambda=0 --output-dir outputs/viva-risk-zero
 ```
 
 ## Backup and rehearsal

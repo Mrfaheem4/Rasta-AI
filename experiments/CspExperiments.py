@@ -155,7 +155,8 @@ def main(quick=False, instance=None):
     instance = instance if instance is not None else Instance.load()
     world = World(instance)
     rivalHome = rivalStartFor(world, np.random.default_rng(0))
-    sizes = sorted({20, instance.project.parcelsPerDay, 80, instance.project.stressParcels})
+    larger = () if quick else (80, instance.project.stressParcels)
+    sizes = sorted({20, instance.project.parcelsPerDay, *larger})
     seedCount = 3 if quick else 10
     suffix = "_quick" if quick else ""
     planner = Planner(world)
@@ -238,5 +239,5 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Benchmark the fleet scheduling algorithms.")
-    parser.add_argument("--quick", action="store_true", help="run three seeds instead of ten")
+    parser.add_argument("--quick", action="store_true", help="three seeds, 20 and daily sizes only")
     main(quick=parser.parse_args().quick)
