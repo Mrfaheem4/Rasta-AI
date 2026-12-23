@@ -19,7 +19,7 @@ __all__ = [
     "readinessProblems",
 ]
 
-backendNames = ("fake", "direct", "qwen")
+backendNames = ("fake", "direct", "qwen", "llama")
 
 
 @runtime_checkable
@@ -133,4 +133,8 @@ def makeBackend(name: str, cases, *, source=None) -> Backend:
     if name == "qwen":
         ensureReady(source if source is not None else modelDirectory())
         return QwenBackend(source=source)
+    if name == "llama":
+        from llm.LlamaCpp import LlamaBackend
+
+        return LlamaBackend()
     raise ValueError(f"unknown backend {name!r}; choose one of {backendNames}")

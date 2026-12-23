@@ -1,5 +1,7 @@
 """Run one tagged case through prompt -> backend -> parse -> validate -> execute -> score."""
 
+import json
+from pathlib import Path
 from time import perf_counter
 
 from core.Config import stampLine
@@ -87,11 +89,42 @@ def runCase(
     }
 
 
+def loadCheckpoint(path: Path, cases) -> dict:
+    """Records saved by an earlier run of the same cases, keyed by case id."""
+    byId = {case.id: case for case in cases}
+    saved = {}
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue  # a half-written last line after a crash: that case is simply run again
+            if record.get("caseId") in byId:
+                record["case"] = byId[record["caseId"]]
+                saved[record["caseId"]] = record
+    return saved
+
+
 def runCases(
-    cases, backend, *, retry=False, toolMode="real", trapMode="lenient", examples=True, log=print
+    cases,
+    backend,
+    *,
+    retry=False,
+    toolMode="real",
+    trapMode="lenient",
+    examples=True,
+    log=print,
+    checkpoint: Path | None = None,
 ) -> list[dict]:
+    """Run every case. With a checkpoint file each finished case is appended to it as one JSON
+    line, and cases already in the file are loaded instead of run again (resume after a stop)."""
+    saved = loadCheckpoint(checkpoint, cases) if checkpoint is not None else {}
     records = []
     for case in cases:
+        if case.id in saved:
+            records.append(saved[case.id])
+            log(f"{saved[case.id]['backend']} {case.id}: resumed from checkpoint")
+            continue
         record = runCase(case, backend, retry=retry, toolMode=toolMode, trapMode=trapMode, examples=examples)
         score = record["score"]
         status = "passed" if score["passed"] else "failed"
@@ -99,4 +132,9 @@ def runCases(
         suffix = f" {kinds}" if kinds else ""
         log(f"{record['backend']} {case.id}: {status} ({record['seconds']:.1f}s){suffix}")
         records.append(record)
+        if checkpoint is not None:
+            checkpoint.parent.mkdir(parents=True, exist_ok=True)
+            line = {key: value for key, value in record.items() if key != "case"}
+            with checkpoint.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"caseId": case.id, **line}, default=str) + "\n")
     return records

@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from core.Config import stampLine
+from core.Output import outputDirectory
 from experiments.Stamp import printTable, writeCsv
 from llm.Backends import backendNames, makeBackend
 from llm.Cases import buildCases, suiteNames
@@ -23,8 +24,12 @@ from llm.WeightEdit import alphaSweep, deriveEdit, projectedWeights, tuningSplit
 quickLimit = 3
 
 
-def outputSuffix(backend, quick):
-    return ("" if backend == "qwen" else f"_{backend}") + ("_quick" if quick else "")
+def outputSuffix(backend, quick, tag=""):
+    return (
+        ("" if backend == "qwen" else f"_{backend}")
+        + (f"_{tag}" if tag else "")
+        + ("_quick" if quick else "")
+    )
 
 
 def labelled(records, label):
@@ -77,17 +82,28 @@ def evaluate(
     toolMode="real",
     editedModel=None,
     weightEdit=False,
+    tag="",
+    resume=False,
+    caseIds=None,
 ):
     if backend == "qwen":
         ensureReady()
     cases = buildCases(selection, limit if limit is not None else (quickLimit if quick else None))
-    suffix = outputSuffix(backend, quick)
+    if caseIds:
+        cases = [case for case in cases if case.id in caseIds]
+    suffix = outputSuffix(backend, quick, tag)
+    checkpoint = outputDirectory.get() / f"llm_checkpoint{suffix}.jsonl" if backend != "fake" else None
+    if checkpoint is not None and not resume:
+        checkpoint.unlink(missing_ok=True)
     options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode}
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
     for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
         records += labelled(
-            runCases(cases, model, log=lambda line: print(line, flush=True), **options), label
+            runCases(
+                cases, model, log=lambda line: print(line, flush=True), checkpoint=checkpoint, **options
+            ),
+            f"{label}-{tag}" if tag else label,
         )
 
     splits = None
@@ -125,6 +141,9 @@ def parseArgs(argv=None):
     parser.add_argument("--limit", type=int, help="keep the first N cases of each request set")
     parser.add_argument("--traps", choices=trapModes, default="lenient", help="trap scoring for passRate")
     parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
+    parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
+    parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
+    parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
     parser.add_argument("--quick", action="store_true", help=f"first {quickLimit} cases of each set")
     edit = parser.add_mutually_exclusive_group()
     edit.add_argument("--edited-model", type=Path, help="local directory with an edited checkpoint")
@@ -149,6 +168,9 @@ if __name__ == "__main__":
             toolMode=arguments.tools,
             editedModel=arguments.edited_model,
             weightEdit=arguments.weight_edit,
+            tag=arguments.tag,
+            resume=arguments.resume,
+            caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )
     except ModelUnavailableError as error:
         print(error, file=sys.stderr)
