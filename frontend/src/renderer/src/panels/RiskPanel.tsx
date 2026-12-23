@@ -129,7 +129,7 @@ export function RiskPanel({ active = true, instance, onView }: { active?: boolea
           ))}</tbody>
         </table>
         {comparison.plain.riskAdjustedCost - comparison.riskAware.riskAdjustedCost < 0.01 && <Notice>
-          Risk does not change the best route here. It varies little between cells, so raising every cost leaves the same path cheapest.
+          The risk-aware route is no cheaper here. Risk varies little between cells, so the plain route is already a best one.
         </Notice>}
         <p className="hint">Each cell costs base × (1 + λ · P(delay)), with risk weight λ = {number.format(comparison.lambda)}.</p>
       </>}
