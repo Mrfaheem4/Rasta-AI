@@ -12,6 +12,26 @@ class BacktrackResult:
     limitHit: bool
 
 
+def selectVariable(choices, neighbors):
+    """MRV: fewest values left. Ties go to the variable with the most unassigned neighbours (degree)."""
+    return min(
+        choices, key=lambda item: (len(choices[item]), -sum(peer in choices for peer in neighbors[item]))
+    )
+
+
+def forwardCheck(problem, peers, candidate, remaining):
+    """Drop values that no longer fit; return None as soon as a peer has no value left."""
+    pruned = remaining.copy()
+    for peer in peers:
+        if peer in pruned:
+            pruned[peer] = tuple(
+                value for value in pruned[peer] if problem.consistent(peer, value, candidate)
+            )
+            if not pruned[peer]:
+                return None
+    return pruned
+
+
 def backtrack(problem: CspProblem, fixed=None, limit=None, *, guided=True):
     """Solve a CSP by MRV, degree tie-breaking, LCV and forward checking."""
     if limit is not None and limit < 0:
@@ -44,32 +64,18 @@ def backtrack(problem: CspProblem, fixed=None, limit=None, *, guided=True):
         nonlocal tried, limitHit
         if not choices:
             return current
-        variable = next(iter(choices))
-        if guided:
-            variable = min(
-                choices,
-                key=lambda item: (len(choices[item]), -sum(peer in choices for peer in neighbors[item])),
-            )
-        if not choices[variable]:
-            return None
-
+        variable = selectVariable(choices, neighbors) if guided else next(iter(choices))
         remaining = {peer: values for peer, values in choices.items() if peer != variable}
         candidates = []
         for value in choices[variable]:
             if not problem.consistent(variable, value, current):
                 continue
             candidate = {**current, variable: value}
-            pruned = remaining.copy()
-            for peer in neighbors.get(variable, ()):
-                if peer in pruned:
-                    pruned[peer] = tuple(
-                        option for option in pruned[peer] if problem.consistent(peer, option, candidate)
-                    )
-                    if not pruned[peer]:
-                        break
-            else:
+            pruned = forwardCheck(problem, neighbors.get(variable, ()), candidate, remaining)
+            if pruned is not None:
                 candidates.append((sum(map(len, pruned.values())), candidate, pruned))
 
+        # LCV: try the value that leaves the other variables the most options first
         candidates.sort(key=lambda row: row[0], reverse=True)
         for _, candidate, pruned in candidates:
             if limit is not None and tried >= limit:

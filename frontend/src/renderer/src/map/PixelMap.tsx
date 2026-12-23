@@ -25,7 +25,6 @@ import type {
 } from "./Types";
 
 const routeColors = ["#7ad68e", "#f0c467", "#6ec4cf", "#e66873", "#c4a3ff"];
-const displayFont = '"Pixelify Sans", "Inter Variable", monospace';
 const monoFont = '"JetBrains Mono", ui-monospace, Consolas, monospace';
 const coloringNames: Record<SearchColoring, string> = { g: "g cost", order: "expansion order", layer: "parcels delivered" };
 
@@ -70,6 +69,20 @@ function drawRoute(ctx: CanvasRenderingContext2D, path: Cell[], color: string, n
   trace();
   ctx.stroke();
 
+  // A tunnel jump joins two distant cells: a dashed line shows where the route continues
+  ctx.save();
+  ctx.setLineDash([5, 5]);
+  ctx.lineCap = "butt";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 1; i < count; i++) {
+    if (adjacent(path[i - 1]!, path[i]!)) continue;
+    ctx.moveTo(...cellCenter(path[i - 1]!, ox));
+    ctx.lineTo(...cellCenter(path[i]!, ox));
+  }
+  ctx.stroke();
+  ctx.restore();
+
   const phase = Math.floor(now / 150);
   ctx.fillStyle = "#edf2ee";
   for (let i = 1; i < count; i++) {
@@ -79,11 +92,11 @@ function drawRoute(ctx: CanvasRenderingContext2D, path: Cell[], color: string, n
   }
 }
 
-function drawTag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = "#edf2ee") {
-  ctx.font = `600 6.5px ${monoFont}`;
+function drawTag(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color = "#edf2ee", scale = 1) {
+  ctx.font = `600 ${6.5 * scale}px ${monoFont}`;
   const w = ctx.measureText(text).width + 6;
   ctx.fillStyle = "rgba(10, 18, 22, 0.92)";
-  ctx.fillRect(x - w / 2, y - 5, w, 10);
+  ctx.fillRect(x - w / 2, y - 5 * scale, w, 10 * scale);
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -127,6 +140,8 @@ export interface PixelMapProps {
   search?: SearchTrace;
   compare?: SearchTrace;
   background?: string;
+  /** Size of the text drawn on the map; above 1 for a projector. */
+  textScale?: number;
   overlay?: ReactNode;
   hud?: ReactNode;
   describeCell?: (cell: Cell) => string | null;
@@ -143,6 +158,7 @@ export function PixelMap({
   search,
   compare,
   background = "#0a1216",
+  textScale = 1,
   overlay,
   hud,
   describeCell,
@@ -186,20 +202,19 @@ export function PixelMap({
   const totalH = boardH;
 
   const live = useRef({
-    city, routes, risk, actors, parcels, deliveredMask, prepared, comparing, grid, labels, showTunnels, coloring,
+    city, routes, risk, actors, parcels, deliveredMask, prepared, comparing, grid, labels, showTunnels, coloring, textScale,
     hoverCell: null as { board: number; cell: Cell } | null,
     describeCell,
     onHover,
   });
   live.current = {
     ...live.current,
-    city, routes, risk, actors, parcels, deliveredMask, prepared, comparing, grid, labels, showTunnels, coloring,
+    city, routes, risk, actors, parcels, deliveredMask, prepared, comparing, grid, labels, showTunnels, coloring, textScale,
     describeCell, onHover,
   };
 
   useEffect(() => { assets.current.terrain = buildPixelTerrain(city, grid); }, [city, grid]);
   useEffect(() => { assets.current.risk = risk ? buildPixelRisk(risk, city.rows, city.cols) : null; }, [risk, city.rows, city.cols]);
-  useEffect(() => { void document.fonts?.load(`600 9px "Pixelify Sans"`); }, []);
 
   const fit = useCallback(() => {
     const wrap = wrapRef.current;
@@ -271,7 +286,7 @@ export function PixelMap({
 
       const {
         city: inst, routes: rts, actors: act, parcels: prc, deliveredMask: dMask,
-        prepared: traces, comparing: isComp, labels: showLbl, showTunnels: showTun, coloring: colMode,
+        prepared: traces, comparing: isComp, labels: showLbl, showTunnels: showTun, coloring: colMode, textScale: txt,
       } = live.current;
       const ctx = canvas.getContext("2d")!;
       const dpr = window.devicePixelRatio || 1;
@@ -295,7 +310,7 @@ export function PixelMap({
         ctx.drawImage(terrain, ox, 0);
 
         // Coordinate ticks
-        ctx.font = `500 6.5px ${monoFont}`;
+        ctx.font = `500 ${6.5 * txt}px ${monoFont}`;
         ctx.fillStyle = "#6c8988";
         ctx.textAlign = "center"; ctx.textBaseline = "bottom";
         for (let col = 0; col < inst.cols; col += 5) ctx.fillText(String(col), ox + (col + 0.5) * TILE, -7);
@@ -303,7 +318,7 @@ export function PixelMap({
         for (let row = 0; row < inst.rows; row += 5) ctx.fillText(String(row), ox - 8, (row + 0.5) * TILE);
 
         if (isComp && traces[boardIdx]) {
-          drawTag(ctx, traces[boardIdx]!.trace.label, ox + boardW / 2, -20, "#e6cfa8");
+          drawTag(ctx, traces[boardIdx]!.trace.label, ox + boardW / 2, -20, "#e6cfa8", txt * 1.6);
         }
 
         // Risk overlay
@@ -374,16 +389,16 @@ export function PixelMap({
         // Depot (16x16 guildhall) & Stops (1-6, turning into green checkmarks when delivered)
         const [dx, dy] = cellCenter(inst.start, ox);
         ctx.drawImage(depotSprite(), dx - 8, dy - 8, 16, 16);
-        if (showLbl) drawTag(ctx, "DEPOT", dx, dy - 13, "#e6cfa8");
+        if (showLbl) drawTag(ctx, "DEPOT", dx, dy - 13, "#e6cfa8", txt);
 
         inst.stops.forEach((cell, i) => {
           const [sx, sy] = cellCenter(cell, ox);
           const done = Boolean(dMask & (1 << i));
-          ctx.fillStyle = "#121518"; ctx.fillRect(sx - 7, sy - 7, 14, 14);
-          ctx.fillStyle = done ? "#7ad68e" : "#f0c467"; ctx.fillRect(sx - 6, sy - 6, 12, 12);
-          ctx.fillStyle = done ? "#b2f0be" : "#fce2a6"; ctx.fillRect(sx - 6, sy - 6, 12, 2);
-          ctx.font = `700 9px ${displayFont}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillStyle = "#171513"; ctx.fillText(done ? "✓" : String(i + 1), sx, sy + 0.6);
+          ctx.fillStyle = "#121518"; ctx.fillRect(sx - 10, sy - 10, 20, 20);
+          ctx.fillStyle = done ? "#7ad68e" : "#f0c467"; ctx.fillRect(sx - 9, sy - 9, 18, 18);
+          ctx.fillStyle = done ? "#b2f0be" : "#fce2a6"; ctx.fillRect(sx - 9, sy - 9, 18, 2);
+          ctx.font = `700 15px ${monoFont}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillStyle = "#171513"; ctx.fillText(done ? "✓" : String(i + 1), sx, sy + 1);
         });
 
         // Live actors (only on primary board)
@@ -436,7 +451,7 @@ export function PixelMap({
               ctx.strokeRect(ex - TILE * 1.5, ey - TILE * 1.5, TILE * 3, TILE * 3);
               ctx.setLineDash([]);
               ctx.drawImage(slimeSprite(slimeFrame), ex - 8, ey - 8, 16, 16);
-              if (showLbl) drawTag(ctx, "RIVAL", ex, ey - 13, "#e66873");
+              if (showLbl) drawTag(ctx, "RIVAL", ex, ey - 13, "#e66873", txt);
             } else {
               const flip = m.facing.get(e.id) ?? 1;
               ctx.save();
@@ -448,7 +463,7 @@ export function PixelMap({
                 ctx.fillStyle = "#121518"; ctx.fillRect(ex + 3, ey - 8, 5, 5);
                 ctx.fillStyle = "#f0c467"; ctx.fillRect(ex + 4, ey - 7, 3, 3);
               }
-              if (showLbl) drawTag(ctx, e.n === null ? "VAN" : "V" + e.n, ex, ey - 13, "#7ad68e");
+              if (showLbl) drawTag(ctx, e.n === null ? "VAN" : "V" + e.n, ex, ey - 13, "#7ad68e", txt);
             }
           }
         }

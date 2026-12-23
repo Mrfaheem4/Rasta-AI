@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api, errorMessage, isAbort, isRescheduleProposal, isRouteResult } from "../api/Client";
 import type { Cell, DispatchEnvelope, DispatchSample, RescheduleProposal, ToolAction } from "../api/Types";
-import { CardHead, MetaLine, Notice } from "../Ui";
+import { CardHead, Concept, MetaLine, Notice } from "../Ui";
 
 interface HistoryEntry {
   id: number;
@@ -140,6 +140,7 @@ export function DispatcherPanel({ onRoute, onSchedule }: {
     <CardHead title="Dispatcher">
       <MetaLine items={[direct ? "Direct tools" : "Local model", history.length + " requests"]} />
     </CardHead>
+    <Concept>The language model proposes a tool call. Our code checks it before anything runs, and a person confirms schedule changes.</Concept>
 
     <div className="section">
       <div className="sectionTitle"><h3>Sample requests</h3><span>fills form</span></div>

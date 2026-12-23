@@ -10,6 +10,7 @@ from core.Config import stampLine
 from llm.Dispatcher import executeProjectAction, runDispatcher
 from llm.Model import QwenModel
 from llm.Requests import projectRequests
+from llm.Tools import baseInstance
 
 
 class DispatchRequest(BaseModel):
@@ -51,12 +52,12 @@ def dispatchRouter(searchLock):
         token = token_urlsafe(24)
         now = monotonic()
         with pendingLock:
-            for key, (expiry, _) in tuple(pending.items()):
+            for key, (expiry, *_) in tuple(pending.items()):
                 if expiry <= now:
                     pending.pop(key)
             if len(pending) >= 64:
                 pending.pop(next(iter(pending)))
-            pending[token] = (now + 600, action)
+            pending[token] = (now + 600, action, baseInstance())
         return token
 
     def runAction(action, *, confirmed=False):
@@ -116,6 +117,11 @@ def dispatchRouter(searchLock):
             entry = pending.pop(req.token, None)
         if entry is None or entry[0] <= monotonic():
             return envelope(reason="This approval expired or was already used.", status="expired")
-        return runAction(entry[1], confirmed=True)
+        _, action, instance = entry
+        if instance is not baseInstance():
+            return envelope(
+                reason="The parameters changed after this proposal. Send the request again.", status="expired"
+            )
+        return runAction(action, confirmed=True)
 
     return router

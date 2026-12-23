@@ -3,7 +3,7 @@ import { api, errorMessage } from "../api/Client";
 import type { Cell, HeuristicName, Instance, PlanRequest, PlanResult, SearchAlgorithm } from "../api/Types";
 import { requestLabel } from "../map/SearchLab";
 import { ClockIcon, CoinIcon, NodesIcon, RouteIcon } from "../Icons";
-import { CardHead, MetaLine, Notice, Stat, number } from "../Ui";
+import { CardHead, Concept, MetaLine, Notice, Stat, number } from "../Ui";
 
 const algorithms: [SearchAlgorithm, string][] = [
   ["astar", "A*"], ["ucs", "Uniform cost"], ["greedy", "Greedy best-first"], ["bfs", "Breadth-first"],
@@ -27,6 +27,15 @@ interface TimingRow {
   nodesExpanded: number;
   runtimeMs: number;
 }
+
+const concepts: Record<SearchAlgorithm, string> = {
+  astar: "A* expands the state with the lowest cost so far plus estimated cost to finish.",
+  ucs: "Uniform cost search expands the cheapest state so far. It is optimal but has no sense of direction.",
+  greedy: "Greedy search follows the estimate alone. It expands few states, but the route may cost more.",
+  bfs: "Breadth-first search finds the fewest steps. It ignores terrain cost.",
+  dls: "Depth-limited search goes deep first and stops at the depth limit or the node cap.",
+  ids: "Iterative deepening repeats depth-limited search with a growing limit. It uses little memory but repeats work.",
+};
 
 const heuristics: [HeuristicName, string][] = [
   ["tunnelMst", "Tunnel MST"], ["exactNearest", "Exact nearest"],
@@ -84,7 +93,8 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
       nodesExpanded: result.nodesExpanded,
       runtimeMs: result.runtime * 1000,
     };
-    setTimings((prev) => [...prev.filter((r) => r.algorithm !== alg), row].sort((a, b) => a.runtimeMs - b.runtimeMs));
+    setTimings((prev) => [...prev.filter((r) => r.algorithm !== alg), row]
+      .sort((a, b) => Number(b.found) - Number(a.found) || a.nodesExpanded - b.nodesExpanded));
   }
 
   const buildRequest = (name: SearchAlgorithm): PlanRequest => ({
@@ -148,13 +158,19 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
 
   return <>
     <CardHead icon={<RouteIcon size={20} />} title="Route planner">
-      <MetaLine live items={[plan?.found ? "Route ready" : "No route yet", instance.rows + " × " + instance.cols + " grid", "Instance " + instance.instanceId]} />
+      <MetaLine live={Boolean(plan?.found)} items={[plan?.found ? "Route ready" : "No route yet", instance.rows + " × " + instance.cols + " grid", "Instance " + instance.instanceId]} />
     </CardHead>
+    <Concept>
+      {concepts[algorithm]}
+      {algorithm === "astar" && (heuristic.startsWith("manhattan")
+        ? " Manhattan distance ignores the tunnels, so it can overestimate and the route is not guaranteed to be optimal."
+        : " This heuristic never overestimates, so the route is optimal.")}
+    </Concept>
 
     <dl className="statRow">
       <Stat label="Cost" icon={<CoinIcon size={13} />}>{plan?.found ? number.format(plan.cost ?? 0) : "—"}</Stat>
       <Stat label="Expanded" icon={<NodesIcon size={13} />}>{plan ? plan.nodesExpanded.toLocaleString() : "—"}</Stat>
-      <Stat label="Runtime" icon={<ClockIcon size={13} />}>{plan ? formatMs(plan.runtime) : "—"}</Stat>
+      <Stat label="Time" icon={<ClockIcon size={13} />}>{plan ? formatMs(plan.runtime) : "—"}</Stat>
     </dl>
 
     {order.length > 0 && (
@@ -215,7 +231,7 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
         {planning ? "Planning…" : "Plan " + label + " route"}
       </button>
       <button type="button" className="button" disabled={busy} onClick={() => void timeAllAlgorithms()}>
-        {benchmarking ? "Racing…" : "Race / Time all"}
+        {benchmarking ? "Comparing…" : "Compare all six"}
       </button>
     </div>
     {plan && !plan.found && <Notice tone="warn">No route could reach all stops.</Notice>}
@@ -224,7 +240,7 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
     {timings.length > 0 && <>
       <hr className="divider" />
       <div className="section">
-        <div className="sectionTitle"><h3>Algorithm podium</h3><span>click row to inspect</span></div>
+        <div className="sectionTitle"><h3>Algorithm comparison</h3><span>fewest nodes first · click a row</span></div>
         <table className="dataTable" aria-label="Algorithm runtimes">
           <thead><tr><th scope="col">#</th><th scope="col">Algorithm</th><th scope="col">Cost</th><th scope="col">Nodes</th><th scope="col">Time</th></tr></thead>
           <tbody>{timings.map((row, idx) => (
@@ -236,7 +252,7 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
                 {row.label}
                 {row.found && row.cost === bestCost && <span className="optTag">Optimal</span>}
               </th>
-              <td className="mono">{row.found ? number.format(row.cost ?? 0) : "—"}</td>
+              <td className={row.found ? "mono" : undefined}>{row.found ? number.format(row.cost ?? 0) : "not found"}</td>
               <td className="mono">{row.nodesExpanded.toLocaleString()}</td>
               <td>
                 <div className="timeBarWrap">
@@ -249,6 +265,7 @@ export function RoutePanel({ instance, plan, onPlan, showExpanded, onShowExpande
             </tr>
           ))}</tbody>
         </table>
+        <p className="hint">Compare nodes first: times include memory tracing, which slows every search.</p>
       </div>
     </>}
 

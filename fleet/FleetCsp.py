@@ -8,6 +8,9 @@ from algo.TourCost import minimumTourCost
 from world.Planner import Planner
 from world.World import World
 
+rivalReach = 6  # a parcel this close to the rival's start (Manhattan cells) counts as exposed
+maxExposed = 4  # most exposed parcels allowed in one load
+
 
 def slotCost(instance, parcels):
     """Round the 75th percentile of depot-to-parcel costs up to a multiple of ten."""
@@ -129,7 +132,7 @@ class FleetCsp:
         )
 
     def nearRival(self, cell):
-        return sum(abs(a - b) for a, b in zip(cell, self.rivalHome, strict=True)) <= 6
+        return sum(abs(a - b) for a, b in zip(cell, self.rivalHome, strict=True)) <= rivalReach
 
     def tourCost(self, cells):
         """Exact cheapest depot-to-stops-to-depot tour; loads have at most capacity stops."""
@@ -139,10 +142,11 @@ class FleetCsp:
         return self.routeCosts[targets]
 
     def lateInLoad(self, slot, load, cost):
-        """Count parcels that cannot arrive before their deadline on any order of this tour.
+        """Count parcels that might arrive after their deadline.
 
-        Arrival at a stop equals the tour cost minus the remaining path back to the depot, and that
-        path costs at least the stop's direct return. The bound therefore holds for every visit order.
+        Latest arrival at a stop = tour cost - direct return to the depot. The van needs at least the
+        direct return after that stop, so on a cheapest tour it never arrives later than this. The rule
+        is cautious: it can reject a load that some visit order would deliver on time.
         """
         return sum(
             slot + math.floor((cost - self.inbound[parcel]) / self.slotBudget) >= self.deadlines[parcel]
@@ -157,12 +161,14 @@ class FleetCsp:
         return cost
 
     def loadConflicts(self, slot, load, cost, overlaps, vans):
+        """Count the broken rules of one load, in this order: too many parcels, a parcel may be late,
+        the van is still on another tour, too many vans at the charging bays, too many exposed parcels."""
         return (
             (len(load) > self.project.vehicleCapacity)
             + (self.lateInLoad(slot, load, cost) > 0)
             + overlaps
             + (vans > self.project.chargingBays)
-            + (sum(self.exposed[parcel] for parcel in load) > 4)
+            + (sum(self.exposed[parcel] for parcel in load) > maxExposed)
         )
 
     def conflicts(self, variable, value, assignment):
@@ -196,7 +202,7 @@ class FleetCsp:
         return self.conflicts(variable, value, assignment) == 0
 
     def conflictCounts(self, assignment):
-        """Return conflicts(variable, value, assignment) for every assigned variable in one pass."""
+        """Same rules as conflicts, counted for every assigned variable in one pass (for speed)."""
         active = {**assignment, **self.fixed}
         loads = defaultdict(list)
         vans = defaultdict(set)

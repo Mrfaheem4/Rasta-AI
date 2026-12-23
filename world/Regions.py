@@ -1,13 +1,12 @@
+mapCentre = 19  # middle row and column of the 39x39 grid
+centreRadius = 8  # the centre region is the 17x17 square around it
+
+
 def regionOf(cell):
     row, col = cell
-    dr, dc = row - 19, col - 19
-    if max(abs(dr), abs(dc)) <= 8:
+    dr, dc = row - mapCentre, col - mapCentre
+    if max(abs(dr), abs(dc)) <= centreRadius:
         return "centre"
     if abs(dr) >= abs(dc):
         return "north" if dr < 0 else "south"
     return "west" if dc < 0 else "east"
-
-
-def cellsIn(region, shape=(39, 39)):
-    rows, cols = shape
-    return tuple((row, col) for row in range(rows) for col in range(cols) if regionOf((row, col)) == region)

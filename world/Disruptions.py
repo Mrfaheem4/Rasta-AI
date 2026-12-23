@@ -8,8 +8,15 @@ from world.Parcels import generateParcels
 
 class Disruptions:
     def __init__(self, instance):
-        self.events = tuple(sorted(instance.project.disruptions))
-        self.nextParcelId = max(instance.project.parcelsPerDay, instance.project.stressParcels)
+        project = instance.project
+        # A live fleetSize change can remove the van that a generated breakdown names.
+        removedVans = range(project.fleetSize, len(project.vehicleCapabilities))
+        self.events = tuple(
+            event
+            for event in sorted(project.disruptions)
+            if event[1] != "vehicle_breakdown" or event[2] not in removedVans
+        )
+        self.nextParcelId = max(project.parcelsPerDay, project.stressParcels)
 
     def __call__(self, day, slot):
         events = [(kind, target) for at, kind, target in self.events if at == slot]
