@@ -1,9 +1,7 @@
 import math
-from contextlib import contextmanager
-from contextvars import ContextVar
 from copy import copy
 from dataclasses import replace
-from functools import cache, lru_cache
+from functools import cache
 from typing import NamedTuple
 
 import numpy as np
@@ -20,27 +18,19 @@ heuristicNames = ["tunnelMst", "exactNearest", "manhattanNearest", "manhattanFar
 terrainNames = ["road", "grass", "mud", "ford"]
 
 
-liveInstance = ContextVar("liveInstance", default=None)
-
-
-@cache
-def officialInstance() -> Instance:
-    return Instance.load()
+liveInstance = Instance.load()
 
 
 def baseInstance() -> Instance:
-    """The instance the tools work on: the one set by useInstance, otherwise the CMS-ID instance."""
-    return liveInstance.get() or officialInstance()
+    return liveInstance
 
 
-@contextmanager
-def useInstance(instance):
-    """Run the validator, prompt and tools on this instance, for example after a live parameter change."""
-    token = liveInstance.set(instance)
-    try:
-        yield
-    finally:
-        liveInstance.reset(token)
+def useInstance(instance: Instance) -> None:
+    """Point the tools at an edited instance, so the dispatcher answers for what the app shows."""
+    global liveInstance
+    liveInstance = instance
+    contextFor.cache_clear()
+    noTunnelDistances.cache_clear()
 
 
 class Context(NamedTuple):
@@ -54,13 +44,10 @@ def allowedCell(instance: Instance, avoid: frozenset, cell) -> bool:
     return grid >= 0 and terrainNames[grid] not in avoid
 
 
+@cache
 def contextFor(avoid: frozenset) -> Context:
-    return buildContext(baseInstance(), avoid)
-
-
-@lru_cache(maxsize=32)
-def buildContext(base: Instance, avoid: frozenset) -> Context:
     """Instance, world and distances with avoided terrain costing inf; teleports touching it are dropped."""
+    base = baseInstance()
     terrainCost = {name: (math.inf if name in avoid else cost) for name, cost in base.terrainCost.items()}
     instance = replace(base, terrainCost=terrainCost)
     world = World(instance)
@@ -72,9 +59,9 @@ def buildContext(base: Instance, avoid: frozenset) -> Context:
     return Context(instance, world, StopDistances(world))
 
 
-@lru_cache(maxsize=4)
-def noTunnelDistances(instance: Instance) -> StopDistances:
-    world = World(instance)
+@cache
+def noTunnelDistances() -> StopDistances:
+    world = World(baseInstance())
     world.tunnels = {}
     return StopDistances(world)
 
@@ -191,8 +178,9 @@ def planRoute(
     }
 
 
-def simulate(steps: int = 300, seed: int = 0) -> dict:
-    from game.Episode import runEpisode
+def simulate(steps: int | None = None, seed: int = 0) -> dict:
+    """Play one episode. steps only stops it early; win and draw always use the official limits."""
+    from game.Episode import drawMultiplier, judge, runEpisode
     from game.Policies import BlockerRival, DeliveryAgent
 
     ctx = contextFor(frozenset())
@@ -200,16 +188,18 @@ def simulate(steps: int = 300, seed: int = 0) -> dict:
     rivalStart = rivalStartFor(ctx.world, rng)
     agent = DeliveryAgent(ctx.world, ctx.distances)
     rival = BlockerRival(ctx.world, ctx.distances)
-    episode = runEpisode(ctx.world, rng, agent, rival, rivalStart, steps)
-    keys = ["outcome", "cost", "steps", "slips", "thefts", "replans"]
-    return {"seed": seed, **{key: episode[key] for key in keys}, "stamp": stampLine}
+    limit = drawMultiplier * len(aStar(DeliveryProblem(ctx.world), tunnelMst(ctx.distances)).actions)
+    episode = runEpisode(ctx.world, rng, agent, rival, rivalStart, min(steps or limit, limit))
+    outcome = judge(episode["delivered"] == len(ctx.instance.stops), episode["steps"], limit)
+    keys = ["cost", "steps", "slips", "thefts", "replans"]
+    return {"seed": seed, "outcome": outcome, **{key: episode[key] for key in keys}, "stamp": stampLine}
 
 
 def tunnelShortcut(fromStop: int, toStop: int) -> dict:
     ctx = contextFor(frozenset())
     i, j = fromStop - 1, toStop - 1
     withTunnels = float(ctx.distances.matrix[i][j])
-    withoutTunnels = float(noTunnelDistances(baseInstance()).matrix[i][j])
+    withoutTunnels = float(noTunnelDistances().matrix[i][j])
     pairs = [[list(a), list(b)] for a, b in ctx.world.tunnels.items() if a < b]
     return {
         "fromStop": fromStop,

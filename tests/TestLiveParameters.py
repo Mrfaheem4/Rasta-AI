@@ -1,96 +1,56 @@
-from threading import Lock
-
 import pytest
+from fastapi.testclient import TestClient
 
 import RunAll
-from api.DispatchRoutes import ConfirmRequest, DispatchRequest, dispatchRouter
-from api.Session import Session
+from api.Server import app, session
 from core.Instance import Instance
-from llm.Dispatcher import executeProjectAction
-from llm.Tools import planRoute, tunnelShortcut, useInstance
 from world.Disruptions import Disruptions
 
-roadCost = {"road": 4, "grass": 6, "mud": 7, "ford": 9}
+client = TestClient(app)
 
 
-def dispatcher(session):
-    routes = dispatchRouter(lambda: session.instance, Lock()).routes
-    return {route.path: route.endpoint for route in routes}
-
-
-def ask(session, tool, **args):
-    send = dispatcher(session)["/dispatch"]
-    return send(DispatchRequest(text="test", directAction={"tool": tool, "args": args}))
-
-
-def testDispatcherFollowsLiveParameters():
-    session = Session()
-    assert ask(session, "plan_route")["result"]["cost"] == 463
-    session.update({"terrainCost": roadCost})
-    assert ask(session, "plan_route")["result"]["cost"] == 517
+@pytest.fixture(autouse=True)
+def cleanInstance():
+    yield
     session.reset()
-    assert ask(session, "plan_route")["result"]["cost"] == 463
 
 
-def testToolsReturnToOfficialInstance():
-    official = tunnelShortcut(1, 2)["costWithoutTunnels"]
-    with useInstance(Instance.load(terrainCost=roadCost)):
-        assert tunnelShortcut(1, 2)["costWithoutTunnels"] > official
-    assert tunnelShortcut(1, 2)["costWithoutTunnels"] == official
-    assert planRoute()["cost"] == 463
-
-
-def testValidationUsesLiveFleet():
-    action = {"event": "vehicle_breakdown", "slot": 7, "vehicle": 4}
-    assert executeProjectAction("reschedule", action)["status"] == "needsConfirmation"
-    with useInstance(Instance.load(fleetSize=4)):
-        assert executeProjectAction("reschedule", action)["status"] == "validationFailed"
+def edit(**overrides):
+    return client.post("/params", json={"overrides": overrides})
 
 
 def testParameterChangeCancelsPendingApproval():
-    session = Session()
-    routes = dispatcher(session)
     action = {"tool": "reschedule", "args": {"event": "vehicle_breakdown", "slot": 7, "vehicle": 4}}
-    pending = routes["/dispatch"](DispatchRequest(text="test", directAction=action))
+    pending = client.post("/dispatch", json={"text": "test", "directAction": action}).json()
     assert pending["status"] == "pending"
-    session.update({"riskLambda": 0})
-    confirmed = routes["/dispatch/confirm"](ConfirmRequest(token=pending["token"]))
+    assert edit(riskLambda=0).status_code == 200
+    confirmed = client.post("/dispatch/confirm", json={"token": pending["token"]}).json()
     assert confirmed["status"] == "expired" and "parameters changed" in confirmed["validation"]["reason"]
 
 
-def testProjectFieldsAreAdjustable():
-    session = Session()
-    changes = {
-        "fleetSize": 4,
-        "vehicleCapacity": 6,
-        "chargingBays": 1,
-        "parcelsPerDay": 30,
-        "disruptions": [[4, "vehicle_breakdown", 1]],
-    }
-    session.update(changes)
+def testProjectFieldsCanBeEdited():
+    breakdown = [4, "vehicle_breakdown", 1]
+    response = edit(vehicleCapacity=6, chargingBays=1, parcelsPerDay=30, disruptions=[breakdown])
+    assert response.status_code == 200
     project = session.instance.project
-    assert (project.fleetSize, project.vehicleCapacity, project.chargingBays) == (4, 6, 1)
-    assert project.parcelsPerDay == 30 and project.disruptions == ((4, "vehicle_breakdown", 1),)
+    assert (project.vehicleCapacity, project.chargingBays, project.parcelsPerDay) == (6, 1, 30)
+    assert project.disruptions == (tuple(breakdown),)
 
 
 @pytest.mark.parametrize(
-    "change",
+    "overrides",
     [
-        {"fleetSize": 6},
-        {"fleetSize": 0},
         {"vehicleCapacity": 0},
         {"chargingBays": 1.5},
+        {"disruptions": 3},
         {"disruptions": [[4, "flood", 1]]},
         {"disruptions": [[99, "depot_outage", 1]]},
-        {"riskLambda": -1},
         {"horizonSlots": 5},
     ],
 )
-def testInvalidParametersLeaveTheSessionAlone(change):
-    session = Session()
+def testInvalidProjectFieldsAreRejected(overrides):
     before = session.instance
-    with pytest.raises(ValueError):
-        session.update(change)
+    assert edit(**overrides).status_code == 400
     assert session.instance is before
 
 

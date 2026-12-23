@@ -25,7 +25,7 @@ class Project:
         if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
             raise ValueError("riskLambda must be a finite non-negative number")
         if type(self.fleetSize) is not int or not 1 <= self.fleetSize <= len(self.vehicleCapabilities):
-            raise ValueError("fleetSize must fit the generated vehicle capability list")
+            raise ValueError(f"fleetSize must be a whole number from 1 to {len(self.vehicleCapabilities)}")
         for name in ("vehicleCapacity", "chargingBays", "parcelsPerDay"):
             count = getattr(self, name)
             if type(count) is not int or count < 1:

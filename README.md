@@ -93,11 +93,11 @@ Generate the trip dataset from the repository root with `python -m experiments.R
 
 ### Fleet day
 
-GET /day uses the strict CSP schedule and reports empty domains when it cannot schedule the day. GET /day?mode=roundRobin&seed=0 runs the baseline. It returns vehicle and rival positions, events, delivery outcomes and day metrics. POST /day/step accepts the same mode and seed together with a zero-based frame index. The baseline ignores delivery windows when dispatching and still counts outcomes against those windows. Vans carry unfinished loads into the next slot. Risk-aware routing can change paths while actual movement still consumes the original terrain cost. Add disrupted=true to replay the configured rush parcels, depot outage and breakdown. Run python -m experiments.FleetExperiments for stamped three-seed normal and disrupted results and the disruption log.
+GET /day uses the CSP schedule. When no fully on-time plan exists, some parcels are planned late (`late`, `strictStatus`). GET /day?mode=roundRobin&seed=0 runs the baseline. It returns vehicle and rival positions, events, delivery outcomes and day metrics. POST /day/step accepts the same mode and seed together with a zero-based frame index. The baseline ignores delivery windows when dispatching and still counts outcomes against those windows. Vans carry unfinished loads into the next slot. Risk-aware routing can change paths while actual movement still consumes the original terrain cost. Add disrupted=true to replay the configured rush parcels, depot outage and breakdown. Run python -m experiments.FleetExperiments for stamped three-seed normal and disrupted results and the disruption log.
 
 ### Configuration comparison
 
-Generate risk data before running `python -m experiments.ConfigExperiments`. The ten-seed run writes `config_days.csv`, `config_comparison.csv`, `config_pairs.csv` and a stamped comparison figure. `--quick` runs three seeds and adds a suffix to the outputs. The strict CSP configurations record infeasibility on the default parcel set.
+Generate risk data before running `python -m experiments.ConfigExperiments`. The ten-seed run writes `config_days.csv`, `config_comparison.csv`, `config_pairs.csv` and a stamped comparison figure. `--quick` runs three seeds and adds a suffix to the outputs. When no fully on-time plan exists, the CSP configurations plan some parcels late.
 
 ## Layout
 | Folder | Contents |

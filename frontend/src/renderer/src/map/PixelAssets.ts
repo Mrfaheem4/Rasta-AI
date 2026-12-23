@@ -1,4 +1,5 @@
 // Upgraded 16x16 procedural pixel-art tileset & animated sprites (zero gradients, zero external asset licensing issues).
+import { riskRange } from "./Overlays";
 import type { CityData, TerrainName } from "./Types";
 
 export const TILE = 16;
@@ -186,15 +187,25 @@ export function buildPixelTerrain(city: CityData, showGrid = true): HTMLCanvasEl
   return canvas;
 }
 
+/** Blue, sand, red: the same ramp as the 3D risk layer and the legend. */
+const riskRamp = [[110, 176, 214], [227, 186, 112], [232, 92, 115]] as const;
+
+function riskColor(t: number): string {
+  const [from, to] = t < 0.5 ? [riskRamp[0], riskRamp[1]] : [riskRamp[1], riskRamp[2]];
+  const step = t < 0.5 ? t * 2 : t * 2 - 1;
+  return `rgba(${from.map((value, i) => Math.round(value + (to[i]! - value) * step)).join(", ")}, 0.72)`;
+}
+
 export function buildPixelRisk(risk: (number | null)[][], rows: number, cols: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = cols * TILE;
   canvas.height = rows * TILE;
   const ctx = canvas.getContext("2d")!;
+  const [low, high] = riskRange(risk);
   risk.forEach((line, r) =>
     line.forEach((p, c) => {
       if (p === null) return;
-      ctx.fillStyle = `hsla(${210 - 210 * p}, 80%, 50%, 0.56)`;
+      ctx.fillStyle = riskColor(Math.min(1, Math.max(0, (p - low) / (high - low))));
       ctx.fillRect(c * TILE, r * TILE, TILE, TILE);
     }),
   );

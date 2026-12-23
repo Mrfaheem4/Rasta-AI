@@ -3,7 +3,7 @@ from time import perf_counter
 
 from algo.CspProblem import CspProblem
 
-walkProbability = 0.05
+walkProbability = 0.05  # chance of a random value instead of the best one, to leave plateaus
 
 
 @dataclass

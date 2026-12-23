@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 export const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 export const percent = new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 });
@@ -9,6 +9,27 @@ export function CardHead({ title, children }: { icon?: ReactNode; title: string;
       <h2>{title}</h2>
       {children && <p>{children}</p>}
     </header>
+  );
+}
+
+/** One plain sentence on the AI idea a screen shows. */
+export function Concept({ children }: { children: ReactNode }) {
+  return <p className="concept">{children}</p>;
+}
+
+/** Progress bar with a running clock, for requests that take many seconds. */
+export function TimedLoading({ label }: { label: string }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const start = Date.now();
+    const id = setInterval(() => setSeconds((Date.now() - start) / 1000), 200);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="simLoader" role="status" aria-label={label}>
+      <div className="simLoaderHead"><span>{label}</span><strong className="mono" aria-hidden>{seconds.toFixed(1)}s</strong></div>
+      <div className="simBar" />
+    </div>
   );
 }
 

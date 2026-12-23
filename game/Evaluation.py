@@ -2,6 +2,8 @@ from world.Heuristics import StopDistances, tunnelMst
 from world.World import World
 
 rivalCap = 6  # rival distances beyond this all look the same to the evaluation
+# One delivery is worth 10 units of remaining route cost. Starting values, kept after tuning:
+# on seeds 0-39, rivalDistance 0.5 or 2 and theftExposure -4 or -15 gave the same number of wins.
 defaultWeights = {
     "progress": 1.0,
     "delivered": 10.0,

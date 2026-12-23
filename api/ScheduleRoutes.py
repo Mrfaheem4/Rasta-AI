@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from functools import lru_cache
 
 from fastapi import APIRouter
 
@@ -10,9 +11,8 @@ from world.Parcels import dailyParcels
 def scheduleRouter(getInstance):
     router = APIRouter(prefix="/schedule")
 
-    @router.get("")
-    def dailySchedule():
-        instance = getInstance()
+    @lru_cache(maxsize=4)
+    def solveDay(instance):
         parcels = dailyParcels(instance)
         result = schedule(instance, parcels, limit=50_000)
         status = "feasible" if result.schedule is not None else "limit" if result.limitHit else "infeasible"
@@ -33,5 +33,9 @@ def scheduleRouter(getInstance):
             "runtime": result.runtime,
             "stamp": stampLine,
         }
+
+    @router.get("")
+    def dailySchedule():
+        return solveDay(getInstance())
 
     return router

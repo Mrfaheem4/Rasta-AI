@@ -141,19 +141,6 @@ def runDispatcher(
     return run
 
 
-def runDirect(request: dict) -> dict:
-    """Baseline: call the planner directly with the expected arguments (no LLM)."""
-    expected = request["expected"]
-    run = {"final": None, "trace": [], "results": [], **emptyCounters()}
-    if expected["tool"] is None:
-        return run
-    result = tools[expected["tool"]](**expected["args"])
-    run["toolCalls"] = 1
-    run["results"].append({"tool": expected["tool"], "args": expected["args"], "result": result})
-    run["trace"].append({"thought": "direct", "action": expected, "observation": result})
-    return run
-
-
 def checkPasses(check, result: dict) -> bool:
     kind, value = check[0], (check[1] if len(check) > 1 else None)
     if kind == "found":
@@ -171,34 +158,6 @@ def checkPasses(check, result: dict) -> bool:
     if kind == "outcomeIn":
         return result.get("outcome") in value
     return False
-
-
-def scoreRun(request: dict, run: dict) -> dict:
-    expected = request["expected"]
-    violations = []
-    if expected["tool"] is None:
-        if run["results"]:
-            violations.append("called a tool although the request should be refused")
-        return {
-            "success": not violations,
-            "cost": None,
-            "toolCalls": run["toolCalls"],
-            "violations": violations,
-        }
-    matching = [r for r in run["results"] if r["tool"] == expected["tool"]]
-    if not matching:
-        violations.append(f"no successful call to {expected['tool']}")
-        return {"success": False, "cost": None, "toolCalls": run["toolCalls"], "violations": violations}
-    result = matching[-1]["result"]
-    for check in expected["checks"]:
-        if not checkPasses(check, result):
-            violations.append(f"failed {check}")
-    return {
-        "success": not violations,
-        "cost": result.get("cost"),
-        "toolCalls": run["toolCalls"],
-        "violations": violations,
-    }
 
 
 def executeProjectAction(name, args, *, confirmed=False):

@@ -1,7 +1,9 @@
 import dataclasses
+import math
 
 from core.Config import cityBounds, members, stampLine
 from core.Instance import Instance
+from llm.Tools import useInstance
 from world import World
 from world.CityGrid import cityGrid
 from world.CityMap import rawOsmPath
@@ -58,12 +60,14 @@ class Session:
             normalized["start"] = tuple(normalized["start"])
         if "stops" in normalized:
             normalized["stops"] = tuple(tuple(cell) for cell in normalized["stops"])
+        if "terrainCost" in normalized:  # a partial edit such as {"road": 4} keeps the other costs
+            normalized["terrainCost"] = {**self.instance.terrainCost, **normalized["terrainCost"]}
         if "disruptions" in normalized:
             normalized["disruptions"] = tuple(tuple(event) for event in normalized["disruptions"])
         candidate = {**self.overrides, **normalized}
         instance = self.buildInstance(candidate)
+        checkNumbers(instance)
         checkCells(instance)
-        instance.project.check()
         self.overrides = candidate
         self.install(instance)
 
@@ -73,6 +77,7 @@ class Session:
 
     def install(self, instance: Instance) -> None:
         self.instance = instance
+        useInstance(instance)
         self.world = World(instance)
         # distances depend only on terrain, grid, start and stops; slip edits reuse them
         key = (tuple(instance.terrainCost.items()), instance.grid.tobytes(), instance.start, instance.stops)
@@ -108,6 +113,22 @@ class Session:
                 "convention": "row 0 = north edge, col 0 = west edge, cells are equal lat/lon steps",
             },
         }
+
+
+def checkNumbers(instance: Instance) -> None:
+    def isNumber(value) -> bool:
+        return type(value) in (int, float) and math.isfinite(value)
+
+    costs = instance.terrainCost
+    if len(costs) != 4 or not all(isNumber(cost) and cost > 0 for cost in costs.values()):
+        raise ValueError("terrainCost needs a positive number for each of road, grass, mud and ford")
+    for name in ("slipProbability", "slipPerParcel", "slipCap"):
+        value = getattr(instance, name)
+        if not isNumber(value) or not 0 <= value <= 1:
+            raise ValueError(f"{name} must be a number from 0 to 1")
+    if type(instance.adversaryDepth) is not int or instance.adversaryDepth < 1:
+        raise ValueError("adversaryDepth must be a whole number of at least 1")
+    instance.project.check()
 
 
 def checkCells(instance: Instance) -> None:

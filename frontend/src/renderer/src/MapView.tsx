@@ -20,6 +20,8 @@ const canvasBg: Record<ThemeMode, string> = {
 interface MapViewProps {
   instance: Instance;
   theme?: ThemeMode;
+  /** Larger text for a projector. */
+  present?: boolean;
   routes: Cell[][];
   routeLabel?: string | undefined;
   risk?: (number | null)[][] | undefined;
@@ -51,7 +53,7 @@ function isFleetFrame(replay: MapReplay): replay is FleetFrame {
  * The delivery grid as a 3D city (see ./map). This wrapper keeps the dashboard's own top bar,
  * hover readout and legend around the scene and turns each screen's data into map layers.
  */
-export function MapView({ instance, theme = "glade", routes, routeLabel, risk, expanded, replay, parcels, chips, overlay, search, compare }: MapViewProps) {
+export function MapView({ instance, theme = "glade", present = false, routes, routeLabel, risk, expanded, replay, parcels, chips, overlay, search, compare }: MapViewProps) {
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [renderer, setRenderer] = useState<"2d" | "3d">(() => (localStorage.getItem("rasta-map-mode") === "3d" ? "3d" : "2d"));
   const onHover = useCallback((info: HoverInfo | null) => setHover(info), []);
@@ -102,8 +104,10 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
   const riskSpan = useMemo(() => (risk ? riskRange(risk) : undefined), [risk]);
   const percent = (value: number) => Math.round(value * 100) + "%";
 
+  // the 2D sprites use their own colours for the depot and the tunnel portals
+  const flat = renderer === "2d";
   const legend: { label: string; color: string; round: boolean }[] = [
-    { label: "depot", color: mapPalette.depot, round: true },
+    { label: "depot", color: flat ? "#e08a5a" : mapPalette.depot, round: true },
     { label: "stop", color: mapPalette.stop, round: true },
     ...(parcels?.length ? Object.entries(parcelColors).map(([name, color]) => ({ label: name.replace("_", " "), color, round: false })) : []),
     ...(replay ? [{ label: fleet ? "van" : "vehicle", color: mapPalette.agent, round: true }, { label: "rival", color: mapPalette.rival, round: true }] : []),
@@ -134,12 +138,12 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
             <PixelMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers}
               deliveredMask={sim?.deliveredMask ?? 0}
               search={trace} compare={search ? compare : undefined}
-              background={canvasBg[theme]} overlay={overlay}
+              background={canvasBg[theme]} overlay={overlay} textScale={present ? 1.5 : 1}
               describeCell={describeCell} onHover={onHover} />
           ) : (
             <CityMap city={instance} routes={mapRoutes} risk={risk} actors={actors} parcels={markers} search={trace} compare={search ? compare : undefined}
               background={canvasBg[theme]} overlay={overlay}
-              describeCell={describeCell} onHover={onHover} showLegend={false} showTooltip={false} initialCamera="top" />
+              describeCell={describeCell} onHover={onHover} showLegend={false} showTooltip={false} showFrameMeter={false} initialCamera="top" />
           )}
         </div>
       </div>
@@ -150,7 +154,7 @@ export function MapView({ instance, theme = "glade", routes, routeLabel, risk, e
           </span>
         ))}
         <span className="legendItem"><span className="terrainIcon small obstacle" aria-hidden />obstacle</span>
-        <span className="legendItem"><span className="markerIcon portal" style={{ color: mapPalette.tunnel[0] }} aria-hidden />tunnel<span className="legendCost">2</span></span>
+        <span className="legendItem"><span className="markerIcon portal" style={{ color: flat ? "#6ec4cf" : mapPalette.tunnel[0] }} aria-hidden />tunnel<span className="legendCost">2</span></span>
         {legend.map(({ label, color, round }) => (
           <span className="legendItem" key={label}>
             <span className={round ? "swatch round" : "swatch"} style={{ backgroundColor: color }} />{label}
