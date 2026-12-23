@@ -65,6 +65,13 @@ python -m experiments.LlmExperiments --backend qwen --weight-edit
 - `--backend qwen` stops with a clear message when the packages or weights are missing. `RunAll.py` runs the model only when it is ready, and skips it otherwise.
 - Real `query_risk` and risk-aware `plan_route` calls need `bn_runs.csv` from `python -m experiments.RiskExperiments`; without it they return marked stubs.
 
+The Dispatcher screen uses the pruned model through llama.cpp when these two files exist (`models/` is not in git; links work too), and needs no torch:
+
+- `models/qwen3.5-2b-vocab-Q4_K_M.gguf`: the model, built as described in `prune/README.md`
+- `models/llama-server`: the llama.cpp server program
+
+`RASTA_GGUF` and `RASTA_LLAMA_SERVER` point at other copies. Without them the screen falls back to the original weights, which are slower. The model starts loading when the Dispatcher screen opens. A simulation runs only if the request asks for one, and only once per request.
+
 Run the API (FastAPI) for the frontend:
 ```
 .venv\Scripts\python.exe -m uvicorn api.Server:app --port 8000

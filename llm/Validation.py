@@ -192,7 +192,7 @@ def groundingProblems(args: dict, requestText: str, name: str | None = None) -> 
     mentioned = numbersInText(requestText)
     problems = []
     if name == "simulate" and not re.search(
-        r"simulat|episode|\brun\b|\bruns\b|\bday\b|\bseed|disrupt|play|what happens", requestText.lower()
+        r"simulat|episode|\bday\b|\bseed|disrupt|play|what happens", requestText.lower()
     ):
         problems.append("ungrounded_tool: the request does not ask for a simulation; ask the user or refuse")
     for key, value in args.items():
