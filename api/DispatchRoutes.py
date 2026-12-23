@@ -7,9 +7,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from core.Config import stampLine
+from llm.DemoPrompts import demoSamples
 from llm.Dispatcher import executeProjectAction, runDispatcher
 from llm.Model import QwenModel
-from llm.Requests import projectRequests
 from llm.Tools import baseInstance
 
 
@@ -77,11 +77,7 @@ def dispatchRouter(searchLock):
     def options():
         return {
             "stamp": stampLine,
-            "samples": [
-                {"id": requestId, "text": text, "action": {"tool": tool, "args": args}}
-                for requestId, text, tool, args, _ in projectRequests
-                if requestId in {1, 4, 6, 8, 11}
-            ],
+            "samples": demoSamples(),
         }
 
     @router.post("")
