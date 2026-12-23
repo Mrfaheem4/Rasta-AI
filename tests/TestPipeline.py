@@ -150,3 +150,27 @@ def testSingleCallToolRunsOnlyOnce():
     )
     assert [step["kind"] for step in run["trace"]] == ["executed", "invalid", "final"]
     assert run["toolCalls"] == 1
+
+
+def testGroundingNeedsARequestForSimulation():
+    from llm.Validation import groundingProblems
+
+    assert groundingProblems({}, "Move all of today's parcels to slot 10", "simulate")
+    assert not groundingProblems({}, "Please simulate one day", "simulate")
+
+
+def testIdenticalRepeatedCallIsRefusedWhenLimited():
+    from llm.Backends import ScriptedBackend, actionReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Risk north slot 2"
+    call = actionReply("query_risk", {"region": "north", "slot": 2})
+    run = runDispatcher(
+        {"text": text},
+        ScriptedBackend({text: [call, call]}).generate,
+        project=True,
+        singleCall=("simulate",),
+        maxErrors=1,
+        execute=lambda name, args: {"ok": True},
+    )
+    assert [step["kind"] for step in run["trace"]] == ["executed", "invalid"]

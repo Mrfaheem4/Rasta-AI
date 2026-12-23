@@ -182,13 +182,19 @@ def integersIn(value) -> list[int]:
     return []
 
 
-def groundingProblems(args: dict, requestText: str) -> list[str]:
+def groundingProblems(args: dict, requestText: str, name: str | None = None) -> list[str]:
     """Integer values the model chose that the request never mentions (0 and 1 are always allowed).
 
     A seed, slot, vehicle or stop that is in no digit or number word of the request was made up,
     even when it is valid on its own, so the call is refused instead of run."""
+    import re
+
     mentioned = numbersInText(requestText)
     problems = []
+    if name == "simulate" and not re.search(
+        r"simulat|episode|\brun\b|\bruns\b|\bday\b|\bseed|disrupt|play|what happens", requestText.lower()
+    ):
+        problems.append("ungrounded_tool: the request does not ask for a simulation; ask the user or refuse")
     for key, value in args.items():
         if key in ungroundedSkip:
             continue
