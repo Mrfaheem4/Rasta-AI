@@ -111,3 +111,20 @@ def testContextOverflowGivesAnEmptyReply(monkeypatch):
     monkeypatch.setattr(LlamaBackend, "waitUntilReady", lambda self, timeout=0: None)
     monkeypatch.setattr(LlamaCpp.urllib.request, "urlopen", refuse)
     assert LlamaBackend().generate([{"role": "user", "content": "u"}]) == ""
+
+
+def testGrammarNamesEveryToolAndItsArguments():
+    from llm.Grammar import buildGrammar
+
+    grammar = buildGrammar()
+    for name in ("planRoute", "plan_route", "simulate", "reschedule", "query_risk", "tunnelShortcut"):
+        assert f'"\\"{name}\\""' in grammar
+    assert grammar.startswith("root ::=") and '"\\"parcelClass\\""' in grammar
+
+
+def testPromptV6AddsTheRules():
+    from llm.Prompt import buildSystemPrompt
+
+    assert "one call for each" in buildSystemPrompt(True, True, "v6")
+    assert "one call for each" not in buildSystemPrompt(True, True, "v5")
+    assert "disrupted is true only" in buildSystemPrompt(True, True, "v6")

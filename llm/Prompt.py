@@ -9,7 +9,7 @@ from llm.Backends import actionReply, finalReply
 from llm.ProjectTools import projectSpecs
 from llm.Tools import baseInstance, toolSpecs
 
-promptStyles = ("v1", "v2", "v3", "v4", "v5")
+promptStyles = ("v1", "v2", "v3", "v4", "v5", "v6")
 specToolNames = ("plan_route", "simulate", "reschedule", "query_risk")
 
 oelExamples = [
@@ -71,6 +71,14 @@ refuseUnknownRegion = (
     "Check the delay risk in the harbour district at slot 6.",
     finalReply("There is no harbour region; the regions are north, south, east, west and centre.", "Refuse."),
 )
+severalCalls = (
+    "If the request asks for several things (several algorithms, seeds or tools), make one call for each, "
+    "one per turn, and reply with Final only after the last one."
+)
+projectExtra = (
+    " plan_route order lists only the stops the user named. simulate disrupted is true only when the user "
+    "says the day is disrupted."
+)
 notesProject = (
     "Defaults: plan_route and simulate need no arguments; set an argument only when the user names it. "
     "reschedule always takes event and slot, plus exactly these: vehicle_breakdown needs vehicle; "
@@ -126,12 +134,16 @@ def buildSystemPrompt(project: bool = False, examples: bool = True, style: str =
         lines.insert(6, rulesV2)
     if style != "v1" and style != "v2":
         lines.insert(7, notesProject if project else notesOel)
-    if style in ("v4", "v5"):
+    if style in ("v4", "v5", "v6"):
         lines.insert(8, noSubstitute)
+    if style == "v6":
+        lines.insert(9, severalCalls)
+        if project:
+            lines[7] += projectExtra
     if examples:
         lines.append("Examples:")
-        shown = oelExamplesV4 if style in ("v4", "v5") else oelExamples
-        extra = [refuseUnknownRegion] if style == "v5" else []
+        shown = oelExamplesV4 if style in ("v4", "v5", "v6") else oelExamples
+        extra = [refuseUnknownRegion] if style in ("v5", "v6") else []
         for request, reply in (projectExamples + extra) if project else shown:
             lines.append(f"User: {request}\n{reply}")
         if style != "v1":

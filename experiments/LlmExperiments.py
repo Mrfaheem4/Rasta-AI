@@ -39,9 +39,9 @@ def labelled(records, label):
     return records
 
 
-def variants(backend, cases, editedModel, weightEdit, options, suffix):
+def variants(backend, cases, editedModel, weightEdit, options, suffix, grammar=False):
     """Yield (label, backend object) pairs. The weight edit is tuned on the tuning split only."""
-    base = makeBackend(backend, cases)
+    base = makeBackend(backend, cases, grammar=grammar)
     if backend != "qwen":
         yield backend, base
         return
@@ -88,6 +88,7 @@ def evaluate(
     caseIds=None,
     style="v1",
     budget=None,
+    grammar=False,
 ):
     if backend == "qwen":
         ensureReady()
@@ -107,7 +108,7 @@ def evaluate(
     }
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
-    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
+    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix, grammar):
         records += labelled(
             runCases(
                 cases, model, log=lambda line: print(line, flush=True), checkpoint=checkpoint, **options
@@ -152,6 +153,9 @@ def parseArgs(argv=None):
     parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
     parser.add_argument("--prompt", choices=promptStyles, default="v1", help="system prompt style")
     parser.add_argument("--budget", type=float, help="no new model call after this many seconds per case")
+    parser.add_argument(
+        "--grammar", action="store_true", help="llama backend: constrain replies with a GBNF grammar"
+    )
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -182,6 +186,7 @@ if __name__ == "__main__":
             tag=arguments.tag,
             style=arguments.prompt,
             budget=arguments.budget,
+            grammar=arguments.grammar,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )
