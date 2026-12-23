@@ -41,7 +41,8 @@ The dispatcher evaluation runs 73 tagged requests (20 OEL, 13 project, 40 teache
 
 - `fake`: scripted replies with deliberate mistakes (wrong tool, invented argument, malformed JSON, unrefused trap). Needs no model; use it to check the harness.
 - `direct`: always emits the expected calls. It is the harness ceiling and should pass every case.
-- `qwen`: the local Qwen3.5-2B model on CPU, greedy decoding, thinking disabled.
+- `qwen`: the local Qwen3.5-2B model through transformers on CPU, greedy decoding, thinking disabled. It takes 25 to 125 s per reply because transformers runs the linear-attention layers in plain PyTorch.
+- `llama`: the same model as a quantised GGUF served by llama.cpp (`llama-server`), about 20 to 25 tokens per second on 6 CPU threads. This is the backend to use for results and the demo.
 
 ```
 python -m experiments.LlmExperiments --backend fake --retry
@@ -61,6 +62,12 @@ python -m experiments.LlmExperiments --backend qwen --weight-edit
 ```
 - Options: `--requests all|oel|project|teacher`, `--limit N`, `--retry` (one retry after a rejected reply), `--traps lenient|strict`, `--tools real|stub`.
 - `RASTA_MODEL_DIR` points at another checkpoint directory, `RASTA_THREADS` sets the CPU threads and `RASTA_DTYPE` the weight dtype (for example `float32`).
+- llama.cpp route (no weights or GGUF files are committed): build llama.cpp, convert the checkpoint with `convert_hf_to_gguf.py`, quantise with `llama-quantize ... Q4_K_M`, then
+```
+export RASTA_LLAMA_SERVER=/path/to/llama.cpp/build/bin/llama-server RASTA_GGUF=/path/to/qwen3.5-2b-Q4_K_M.gguf RASTA_THREADS=6
+python -m experiments.LlmExperiments --backend llama --retry --prompt v5 --budget 12 --ground --one-simulate --tag mine
+```
+  `--prompt v1..v6` picks the system prompt, `--budget S` stops new model calls after S seconds per request, `--ground` refuses integers the request never mentions and a simulation nobody asked for, `--one-simulate` refuses a second simulate call and any identical repeated call, `--grammar` constrains replies with a GBNF grammar, `--tag` names the output files, `--resume` continues from `outputs/llm_checkpoint*.jsonl`, `--cases a,b` runs a subset. `python -m experiments.LlmCompare a=file.jsonl b=file.jsonl` compares runs case by case.
 - Outputs: `llm_summary.csv` (pass rate with Wilson 95% interval per suite, tool and category, failure counts and latency), `llm_failures.csv` (one row per bad attempt) and `llm_cases.csv`. The fake and direct backends write `_fake` and `_direct` files, so they never mix with model results.
 - `--backend qwen` stops with a clear message when the packages or weights are missing. `RunAll.py` runs the model only when it is ready, and skips it otherwise.
 - Real `query_risk` and risk-aware `plan_route` calls need `bn_runs.csv` from `python -m experiments.RiskExperiments`; without it they return marked stubs.
