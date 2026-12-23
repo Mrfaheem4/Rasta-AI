@@ -6,6 +6,9 @@ All layers get the same new width, because llama.cpp reads a single width for th
 Works on the unquantised (bf16) file; quantise the result with llama-quantize afterwards.
 
     python -m prune.PruneFfn <in-bf16.gguf> <imatrix.gguf> <out-bf16.gguf> --width 5632
+
+Given an .npz from WeightProgram.py instead of an imatrix, it uses the units and the rewritten output
+weights stored there.
 """
 
 import argparse
@@ -28,14 +31,17 @@ def chooseUnits(down: np.ndarray, squares: np.ndarray, width: int) -> tuple[np.n
     return keep, 1 - importance[keep].sum() / importance.sum()
 
 
-def pruneFfn(source: Path, imatrix: Path, target: Path, width: int) -> list[float]:
+def pruneFfn(source: Path, guide: Path, target: Path, width: int) -> list[float]:
     reader = GGUFReader(source)
-    measured = {tensor.name: tensor.data for tensor in GGUFReader(imatrix).tensors}
+    edit = np.load(guide) if guide.suffix == ".npz" else None
+    measured = {} if edit else {tensor.name: tensor.data for tensor in GGUFReader(guide).tensors}
     arch = reader.fields["general.architecture"].contents()
     tensors = {tensor.name: tensor for tensor in reader.tensors}
     kept, lost = {}, []
     for name, tensor in tensors.items():
-        if name.endswith(".ffn_down.weight"):
+        if name.endswith(".ffn_down.weight") and edit:
+            kept[name.split(".")[1]] = edit[f"keep{name.split('.')[1]}"]
+        elif name.endswith(".ffn_down.weight"):
             squares = measured[name + ".in_sum2"].reshape(-1).astype(np.float64)
             kept[name.split(".")[1]], share = chooseUnits(asFloat(tensor), squares, width)
             lost.append(float(share))
@@ -52,7 +58,10 @@ def pruneFfn(source: Path, imatrix: Path, target: Path, width: int) -> list[floa
         if ".ffn_" in name:
             units = kept[name.split(".")[1]]
             rows = data.view(np.uint16).reshape(int(tensor.shape[1]), int(tensor.shape[0]))
-            rows = rows[:, units] if ".ffn_down." in name else rows[units]
+            if ".ffn_down." in name:
+                rows = edit[f"down{name.split('.')[1]}"] if edit else rows[:, units]
+            else:
+                rows = rows[units]
             data = np.ascontiguousarray(rows).view(np.uint8)
         writer.add_tensor(name, data, raw_dtype=tensor.tensor_type)
     writer.write_header_to_file()
@@ -65,7 +74,7 @@ def pruneFfn(source: Path, imatrix: Path, target: Path, width: int) -> list[floa
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", type=Path)
-    parser.add_argument("imatrix", type=Path)
+    parser.add_argument("guide", type=Path, help="imatrix.gguf or WeightProgram .npz")
     parser.add_argument("target", type=Path)
     parser.add_argument("--width", type=int, required=True)
     args = parser.parse_args()
@@ -73,8 +82,9 @@ def main():
         parser.error("the width must be a multiple of 256, the block size of the quantised formats")
     if args.target.exists():
         parser.error(f"{args.target} already exists")
-    lost = pruneFfn(args.source, args.imatrix, args.target, args.width)
-    print("importance lost per layer (%):", " ".join(f"{100 * share:.2f}" for share in lost))
+    lost = pruneFfn(args.source, args.guide, args.target, args.width)
+    if lost:
+        print("importance lost per layer (%):", " ".join(f"{100 * share:.2f}" for share in lost))
 
 
 if __name__ == "__main__":
