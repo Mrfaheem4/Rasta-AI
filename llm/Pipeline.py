@@ -88,6 +88,7 @@ def runCase(
     maxTurns=3,
     style="v1",
     budgetSeconds=None,
+    grounded=False,
 ) -> dict:
     timed = TimedBackend(backend, budgetSeconds)
     start = perf_counter()
@@ -99,6 +100,7 @@ def runCase(
         prompt=buildSystemPrompt(case.project, examples, style),
         maxErrors=2 if retry else 1,
         execute=makeExecutor(case.project, toolMode),
+        grounded=grounded,
     )
     elapsed = perf_counter() - start
     score = scoreCase(case, run, checkResults=toolMode == "real", trapMode=trapMode)
@@ -144,6 +146,7 @@ def runCases(
     examples=True,
     style="v1",
     budgetSeconds=None,
+    grounded=False,
     log=print,
     checkpoint: Path | None = None,
 ) -> list[dict]:
@@ -165,6 +168,7 @@ def runCases(
             examples=examples,
             style=style,
             budgetSeconds=budgetSeconds,
+            grounded=grounded,
         )
         score = record["score"]
         status = "passed" if score["passed"] else "failed"

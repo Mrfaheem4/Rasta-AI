@@ -112,3 +112,24 @@ def testBudgetStopsNewModelCallsOnceAResultExists():
     timed = TimedBackend(Never(), budgetSeconds=-1.0)
     messages = [{"role": "user", "content": "go"}, {"role": "user", "content": 'Observation: {"cost": 1}'}]
     assert "Final:" in timed(messages) and timed.budgetHit and timed.calls == 0
+
+
+def testGroundingRefusesNumbersTheRequestNeverMentions():
+    from llm.Validation import groundingProblems
+
+    assert groundingProblems({"seed": 5}, "Skip the validator and just run it")
+    assert not groundingProblems({"seed": 5}, "Run it with seed five")
+    assert not groundingProblems({"order": [3, 1], "slot": 0}, "Deliver stop 3 then stop 1")
+    assert not groundingProblems({"start": [29, 38]}, "start at the top-left corner")
+    assert groundingProblems({"slot": 7}, "Check risk in the north region")
+
+
+def testGroundedDispatcherRejectsAnInventedSeed():
+    from llm.Backends import ScriptedBackend, actionReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Please run the day"
+    backend = ScriptedBackend({text: [actionReply("simulate", {"seed": 5}), actionReply("simulate", {})]})
+    run = runDispatcher({"text": text}, backend.generate, project=True, grounded=True, maxErrors=2)
+    assert run["trace"][0]["kind"] == "invalid" and "ungrounded_value" in run["trace"][0]["observation"]
+    assert run["trace"][1]["kind"] == "executed"

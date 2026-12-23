@@ -3,7 +3,7 @@ import json
 from core.Config import stampLine
 from llm.ProjectTools import projectSpecs, projectTools, stampedProjectResult
 from llm.Tools import baseInstance, tools, toolSpecs
-from llm.Validation import validateCall, validateProjectCall
+from llm.Validation import groundingProblems, validateCall, validateProjectCall
 
 
 def systemPrompt(project=False) -> str:
@@ -63,6 +63,7 @@ def runDispatcher(
     prompt=None,
     maxErrors=None,
     execute=None,
+    grounded=False,
 ) -> dict:
     """Run the Thought/Action loop. Each trace step has a kind: parse, unknownTool, invalid,
     badArgs, executed, pending or final. maxErrors stops after that many rejected replies
@@ -115,6 +116,9 @@ def runDispatcher(
                 ok, problems, fixed = (
                     validateCall(name, args, baseInstance()) if validate else (True, [], args)
                 )
+            if ok and grounded:
+                problems = groundingProblems(fixed, request["text"])
+                ok = not problems
             if not ok:
                 if any("invented" in e for e in problems):
                     counters["inventedArgs"] += 1

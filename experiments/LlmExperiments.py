@@ -89,6 +89,7 @@ def evaluate(
     style="v1",
     budget=None,
     grammar=False,
+    grounded=False,
 ):
     if backend == "qwen":
         ensureReady()
@@ -156,6 +157,9 @@ def parseArgs(argv=None):
     parser.add_argument(
         "--grammar", action="store_true", help="llama backend: constrain replies with a GBNF grammar"
     )
+    parser.add_argument(
+        "--ground", action="store_true", help="refuse integer values the request never mentions"
+    )
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -187,6 +191,7 @@ if __name__ == "__main__":
             style=arguments.prompt,
             budget=arguments.budget,
             grammar=arguments.grammar,
+            grounded=arguments.ground,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )
