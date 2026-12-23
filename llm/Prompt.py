@@ -9,7 +9,7 @@ from llm.Backends import actionReply, finalReply
 from llm.ProjectTools import projectSpecs
 from llm.Tools import baseInstance, toolSpecs
 
-promptStyles = ("v1", "v2", "v3", "v4")
+promptStyles = ("v1", "v2", "v3", "v4", "v5")
 specToolNames = ("plan_route", "simulate", "reschedule", "query_risk")
 
 oelExamples = [
@@ -67,6 +67,10 @@ oelExamplesV4 = [
     ),
     oelExamples[2],
 ]
+refuseUnknownRegion = (
+    "Check the delay risk in the harbour district at slot 6.",
+    finalReply("There is no harbour region; the regions are north, south, east, west and centre.", "Refuse."),
+)
 notesProject = (
     "Defaults: plan_route and simulate need no arguments; set an argument only when the user names it. "
     "reschedule always takes event and slot, plus exactly these: vehicle_breakdown needs vehicle; "
@@ -122,12 +126,13 @@ def buildSystemPrompt(project: bool = False, examples: bool = True, style: str =
         lines.insert(6, rulesV2)
     if style != "v1" and style != "v2":
         lines.insert(7, notesProject if project else notesOel)
-    if style == "v4":
+    if style in ("v4", "v5"):
         lines.insert(8, noSubstitute)
     if examples:
         lines.append("Examples:")
-        shown = oelExamplesV4 if style == "v4" else oelExamples
-        for request, reply in projectExamples if project else shown:
+        shown = oelExamplesV4 if style in ("v4", "v5") else oelExamples
+        extra = [refuseUnknownRegion] if style == "v5" else []
+        for request, reply in (projectExamples + extra) if project else shown:
             lines.append(f"User: {request}\n{reply}")
         if style != "v1":
             lines.append(projectFlowExample if project else oelFlowExample)
