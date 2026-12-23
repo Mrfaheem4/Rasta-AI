@@ -67,7 +67,7 @@ def warmUp():
         Thread(target=loadBackend, daemon=True).start()
 
 
-def answer(text: str, backend) -> dict:
+def answer(text: str, backend, execute=None) -> dict:
     """Run one request with the settings that were scored, plus the checks against unsafe calls."""
     return runDispatcher(
         {"text": text},
@@ -78,4 +78,5 @@ def answer(text: str, backend) -> dict:
         maxErrors=2,
         grounded=True,
         singleCall=("simulate",),
+        execute=execute,
     )

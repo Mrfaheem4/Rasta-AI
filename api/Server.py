@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from algo import aStar, bfs, dls, greedy, ids, ucs
 from api.DispatchRoutes import dispatchRouter
 from api.FleetRoutes import fleetRouter
+from api.GeminiRoutes import geminiRouter
 from api.RiskRoutes import riskRouter
 from api.ScheduleRoutes import scheduleRouter
 from api.Session import Session
@@ -246,3 +247,4 @@ app.include_router(riskRouter(lambda: session.instance, searchLock))
 app.include_router(scheduleRouter(lambda: session.instance))
 app.include_router(fleetRouter(lambda: session.instance, searchLock))
 app.include_router(dispatchRouter(searchLock))
+app.include_router(geminiRouter())
