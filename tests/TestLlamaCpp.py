@@ -97,3 +97,17 @@ def testRunCasesResumesFromItsCheckpoint(server, tmp_path):
     assert second[0]["score"] == first[0]["score"]
     assert "resumed from checkpoint" in lines[1]
     assert len(checkpoint.read_text().splitlines()) == 2
+
+
+def testContextOverflowGivesAnEmptyReply(monkeypatch):
+    import urllib.error
+
+    body = b'{"error": {"type": "exceed_context_size_error"}}'
+
+    def refuse(*args, **kwargs):
+        raise urllib.error.HTTPError("http://x", 400, "Bad Request", {}, __import__("io").BytesIO(body))
+
+    monkeypatch.setenv(LlamaCpp.urlEnv, "http://127.0.0.1:1")
+    monkeypatch.setattr(LlamaBackend, "waitUntilReady", lambda self, timeout=0: None)
+    monkeypatch.setattr(LlamaCpp.urllib.request, "urlopen", refuse)
+    assert LlamaBackend().generate([{"role": "user", "content": "u"}]) == ""

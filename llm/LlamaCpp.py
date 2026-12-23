@@ -96,7 +96,7 @@ class LlamaBackend:
             "-m", str(self.gguf),
             "--host", "127.0.0.1",
             "--port", str(port),
-            "-c", os.environ.get(contextEnv, "4096"),
+            "-c", os.environ.get(contextEnv, "16384"),
             "-t", str(self.threads),
             "--parallel", "1",
             "--no-webui",
@@ -153,7 +153,14 @@ class LlamaBackend:
             headers={"Content-Type": "application/json"},
         )
         text = ""
-        with urllib.request.urlopen(request, timeout=600) as response:  # noqa: S310 (local http only)
+        try:
+            response = urllib.request.urlopen(request, timeout=600)  # noqa: S310 (local http only)
+        except urllib.error.HTTPError as error:
+            body = error.read().decode()
+            if "exceed_context_size" in body:
+                return ""  # the conversation outgrew the window: an empty reply is scored as a parse error
+            raise RuntimeError(f"llama-server rejected the request: {body[:300]}") from error
+        with response:
             for line in response:
                 line = line.decode("utf-8").strip()
                 if not line.startswith("data:") or line.endswith("[DONE]"):
