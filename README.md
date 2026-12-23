@@ -25,8 +25,10 @@ pip install -r requirements.txt
 python RunAll.py --no-llm   # full workloads for the available non-LLM experiments
 python RunAll.py --quick --no-llm
 python RunAll.py --quick --no-llm --set riskLambda=2.5 --output-dir outputs/viva-risk
+python RunAll.py --quick --no-llm --only risk bn --set riskLambda=2.5 --output-dir outputs/viva-risk
 ```
-- Quick runs use two-stop route and scenario workloads, short rival episodes, 300 risk trips and three CSP seeds. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
+- `--only MODULE ...` runs just the named modules and any they need. Names: `world`, `route`, `scenario`, `game`, `csp`, `risk`, `bn`, `fleet`, `config`, `dispatchtool`, `llm`, `plots`. Use it for a live parameter change: `world route` for a stop or terrain cost, `risk bn` for λ.
+- Quick runs use all six stops for routes, two-stop scenarios, short rival episodes, 300 risk trips and three CSP seeds at 20 and 47 parcels. They write to `outputs/quick/` by default. Use `--output-dir` to keep independent runs. Full outputs remain under `outputs/`.
 - `--set FIELD=VALUE` accepts repeatable instance overrides. Quote collections in the shell. `run_instance.csv` records the fleet size, risk weight and disruption settings used.
 - The runner writes per-module status and timing to `run_summary.csv` and audits the group stamp on generated CSVs and figures. Tables also print the stamp.
 - World, route, scenario and game modules produce the cost-map, search and rival results. CSP writes solver comparisons, Risk writes trip data and route costs, and BN writes model and sampling results. Fleet writes seeded round-robin day results. The configuration comparison records the C0, C1 and C2 outcomes and paired differences where both days complete. The dispatcher evaluation is described under LLM dispatcher; real-model results are pending.

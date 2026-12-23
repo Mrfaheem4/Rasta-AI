@@ -10,6 +10,7 @@ from core.Config import stampLine
 from llm.Dispatcher import executeProjectAction, runDispatcher
 from llm.Model import QwenModel
 from llm.Requests import projectRequests
+from llm.Tools import useInstance
 
 
 class DispatchRequest(BaseModel):
@@ -42,25 +43,25 @@ def envelope(action=None, ok=None, reason=None, result=None, *, token=None, stat
     }
 
 
-def dispatchRouter(searchLock):
+def dispatchRouter(getInstance, searchLock):
     router = APIRouter(prefix="/dispatch")
     pending = {}
     pendingLock = Lock()
 
-    def savePending(action):
+    def savePending(action, instance):
         token = token_urlsafe(24)
         now = monotonic()
         with pendingLock:
-            for key, (expiry, _) in tuple(pending.items()):
+            for key, (expiry, *_) in tuple(pending.items()):
                 if expiry <= now:
                     pending.pop(key)
             if len(pending) >= 64:
                 pending.pop(next(iter(pending)))
-            pending[token] = (now + 600, action)
+            pending[token] = (now + 600, action, instance)
         return token
 
-    def runAction(action, *, confirmed=False):
-        with searchLock:
+    def runAction(action, instance, *, confirmed=False):
+        with searchLock, useInstance(instance):
             try:
                 result = executeProjectAction(action.get("tool"), action.get("args", {}), confirmed=confirmed)
             except (FileNotFoundError, ValueError, TypeError) as error:
@@ -69,7 +70,7 @@ def dispatchRouter(searchLock):
             return envelope(action, False, "; ".join(result["errors"]), status="rejected")
         if result.get("status") == "needsConfirmation":
             validated = result["pending"]
-            return envelope(validated, True, token=savePending(validated), status="pending")
+            return envelope(validated, True, token=savePending(validated, instance), status="pending")
         return envelope(action, True, result=result)
 
     @router.get("/options")
@@ -85,9 +86,10 @@ def dispatchRouter(searchLock):
 
     @router.post("")
     def dispatch(req: DispatchRequest):
+        instance = getInstance()
         if req.directAction is not None:
-            return runAction(req.directAction)
-        with searchLock:
+            return runAction(req.directAction, instance)
+        with searchLock, useInstance(instance):
             generate = loadModel()
             if generate is None:
                 return envelope(
@@ -97,7 +99,7 @@ def dispatchRouter(searchLock):
             run = runDispatcher({"text": req.text}, generate, project=True)
         if run["needsConfirmation"]:
             action = run["pending"]
-            return envelope(action, True, token=savePending(action), status="pending")
+            return envelope(action, True, token=savePending(action, instance), status="pending")
         if run["results"]:
             last = run["results"][-1]
             return envelope(
@@ -116,6 +118,11 @@ def dispatchRouter(searchLock):
             entry = pending.pop(req.token, None)
         if entry is None or entry[0] <= monotonic():
             return envelope(reason="This approval expired or was already used.", status="expired")
-        return runAction(entry[1], confirmed=True)
+        _, action, instance = entry
+        if instance is not getInstance():
+            return envelope(
+                reason="The parameters changed after this proposal. Send the request again.", status="expired"
+            )
+        return runAction(action, instance, confirmed=True)
 
     return router

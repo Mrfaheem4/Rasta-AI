@@ -1,7 +1,9 @@
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import copy
 from dataclasses import replace
-from functools import cache
+from functools import cache, lru_cache
 from typing import NamedTuple
 
 import numpy as np
@@ -18,9 +20,27 @@ heuristicNames = ["tunnelMst", "exactNearest", "manhattanNearest", "manhattanFar
 terrainNames = ["road", "grass", "mud", "ford"]
 
 
+liveInstance = ContextVar("liveInstance", default=None)
+
+
 @cache
-def baseInstance() -> Instance:
+def officialInstance() -> Instance:
     return Instance.load()
+
+
+def baseInstance() -> Instance:
+    """The instance the tools work on: the one set by useInstance, otherwise the CMS-ID instance."""
+    return liveInstance.get() or officialInstance()
+
+
+@contextmanager
+def useInstance(instance):
+    """Run the validator, prompt and tools on this instance, for example after a live parameter change."""
+    token = liveInstance.set(instance)
+    try:
+        yield
+    finally:
+        liveInstance.reset(token)
 
 
 class Context(NamedTuple):
@@ -34,10 +54,13 @@ def allowedCell(instance: Instance, avoid: frozenset, cell) -> bool:
     return grid >= 0 and terrainNames[grid] not in avoid
 
 
-@cache
 def contextFor(avoid: frozenset) -> Context:
+    return buildContext(baseInstance(), avoid)
+
+
+@lru_cache(maxsize=32)
+def buildContext(base: Instance, avoid: frozenset) -> Context:
     """Instance, world and distances with avoided terrain costing inf; teleports touching it are dropped."""
-    base = baseInstance()
     terrainCost = {name: (math.inf if name in avoid else cost) for name, cost in base.terrainCost.items()}
     instance = replace(base, terrainCost=terrainCost)
     world = World(instance)
@@ -49,9 +72,9 @@ def contextFor(avoid: frozenset) -> Context:
     return Context(instance, world, StopDistances(world))
 
 
-@cache
-def noTunnelDistances() -> StopDistances:
-    world = World(baseInstance())
+@lru_cache(maxsize=4)
+def noTunnelDistances(instance: Instance) -> StopDistances:
+    world = World(instance)
     world.tunnels = {}
     return StopDistances(world)
 
@@ -186,7 +209,7 @@ def tunnelShortcut(fromStop: int, toStop: int) -> dict:
     ctx = contextFor(frozenset())
     i, j = fromStop - 1, toStop - 1
     withTunnels = float(ctx.distances.matrix[i][j])
-    withoutTunnels = float(noTunnelDistances().matrix[i][j])
+    withoutTunnels = float(noTunnelDistances(baseInstance()).matrix[i][j])
     pairs = [[list(a), list(b)] for a, b in ctx.world.tunnels.items() if a < b]
     return {
         "fromStop": fromStop,

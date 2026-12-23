@@ -1,5 +1,4 @@
 import dataclasses
-import math
 
 from core.Config import cityBounds, members, stampLine
 from core.Instance import Instance
@@ -8,7 +7,15 @@ from world.CityGrid import cityGrid
 from world.CityMap import rawOsmPath
 from world.Heuristics import StopDistances
 
-fieldNames = {f.name for f in dataclasses.fields(Instance)} | {"riskLambda"}
+projectNames = {
+    "riskLambda",
+    "fleetSize",
+    "vehicleCapacity",
+    "chargingBays",
+    "parcelsPerDay",
+    "disruptions",
+}
+fieldNames = {f.name for f in dataclasses.fields(Instance)} | projectNames
 readOnly = {"instanceId", "grid", "project"}
 demoNote = "real-city demo: numbers differ from the CMS-ID instance"
 
@@ -51,13 +58,12 @@ class Session:
             normalized["start"] = tuple(normalized["start"])
         if "stops" in normalized:
             normalized["stops"] = tuple(tuple(cell) for cell in normalized["stops"])
-        if "riskLambda" in normalized:
-            value = normalized["riskLambda"]
-            if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-                raise ValueError("riskLambda must be a finite non-negative number")
+        if "disruptions" in normalized:
+            normalized["disruptions"] = tuple(tuple(event) for event in normalized["disruptions"])
         candidate = {**self.overrides, **normalized}
         instance = self.buildInstance(candidate)
         checkCells(instance)
+        instance.project.check()
         self.overrides = candidate
         self.install(instance)
 
