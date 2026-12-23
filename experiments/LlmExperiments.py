@@ -107,6 +107,8 @@ def evaluate(
         "trapMode": trapMode,
         "style": style,
         "budgetSeconds": budget,
+        "grounded": grounded,
+        "singleCall": ("simulate",) if oneSimulate else (),
     }
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []

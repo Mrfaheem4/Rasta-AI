@@ -174,3 +174,21 @@ def testIdenticalRepeatedCallIsRefusedWhenLimited():
         execute=lambda name, args: {"ok": True},
     )
     assert [step["kind"] for step in run["trace"]] == ["executed", "invalid"]
+
+
+def testEvaluateForwardsTheSafetyOptions(monkeypatch):
+    seen = {}
+
+    def fake(cases, model, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(LlmExperiments, "runCases", fake)
+    monkeypatch.setattr(LlmExperiments, "summaryRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "failureRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "caseRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "printTable", lambda *a, **k: None)
+    monkeypatch.setattr(LlmExperiments, "writeCsv", lambda *a, **k: None)
+    LlmExperiments.evaluate("fake", limit=1, grounded=True, oneSimulate=True, budget=5.0, style="v5")
+    assert seen["grounded"] is True and seen["singleCall"] == ("simulate",)
+    assert seen["budgetSeconds"] == 5.0 and seen["style"] == "v5"
