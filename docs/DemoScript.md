@@ -63,10 +63,10 @@ Have a teammate pick one row. Spend one minute identifying the parameter, up to 
 
 | Change | Action | What to inspect |
 | --- | --- | --- |
-| Stop | **Risk → Delivery stops → Stop 3**, then select the plain or risk-aware route. | At slot 2 the two routes take different cells for the same cost. |
-| Terrain cost | Run the road-cost command below. | Look for a changed route cost, and check whether the chosen path changed. |
+| Stop | **Parameters**, set stop 3 to (20, 5), then **Apply changes**. | The A* route cost goes from 463 to 470. |
+| Terrain cost | **Parameters**, set Road to 4 and apply, or run the road-cost command below. | Look for a changed route cost, and check whether the chosen path changed. |
 | Slip | Run the slip command below. | Inspect game and risk outcomes for the same seeds. |
-| λ | Run the risk command below. | At λ = 0 the risk-weighted move costs reduce to nominal move costs. |
+| λ | **Parameters**, set the risk weight to 0 and apply, then open **Risk**. Or run the risk command below. | At λ = 0 the risk-weighted move costs reduce to nominal move costs. |
 | Breakdown | In **Dispatcher → Direct tools**, select the V4 repair sample, change the JSON vehicle to 1 and update the request text, then send and confirm. | The proposal excludes V1 from future assignments and lists any deferred parcels. |
 
 ```sh

@@ -22,6 +22,7 @@ modules = [
     "experiments.ScenarioExperiments",
     "experiments.GameExperiments",
     "experiments.CspExperiments",
+    "experiments.MinConflictsExperiments",
     "experiments.RiskExperiments",
     "experiments.BnExperiments",
     "experiments.FleetExperiments",

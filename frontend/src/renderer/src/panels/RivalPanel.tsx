@@ -287,14 +287,14 @@ export function RivalPanel({ active = true, instance, onReplay }: {
   const headItems = episode?.kind === "fleet"
     ? ["Replay loaded", episode.frames.length + " frames", disrupted ? "Disrupted day" : "Normal day"]
     : episode ? ["Replay loaded", episode.frames.length + " turns", loading ? "Still simulating" : episode.outcome === "unfinished" ? "Preview, not a full game" : "Outcome " + (episode.outcome ?? "open")]
-    : [fleet ? "Five vans, one rival" : "One vehicle, one rival", "Seed 0"];
+    : [fleet ? instance.project.fleetSize + " vans, one rival" : "One vehicle, one rival", "Seed 0"];
 
   return <>
     <CardHead icon={<TruckIcon size={20} />} title="Fleet">
       <MetaLine live={Boolean(episode)} items={headItems} />
     </CardHead>
     <Concept>{fleet
-      ? "Five vans follow A* routes through the day and replan after a slip, a block or a theft."
+      ? "The vans follow A* routes through the day and replan after a slip, a block or a theft."
       : "The rival uses Alpha-Beta search to block and steal. The van follows its A* route and searches too when the rival is next to it."}</Concept>
 
     <div className="section">
@@ -305,8 +305,9 @@ export function RivalPanel({ active = true, instance, onReplay }: {
       {fleet ? <div className="fieldRow">
         <label className="field"><span>Dispatch method</span>
           <select className="select" value={scheduler} disabled={loading} onChange={(event) => { resetReplay(); setScheduler(event.target.value as DayMode); }}>
-            <option value="roundRobin">Round-robin</option>
-            <option value="csp">CSP solver</option>
+            <option value="roundRobin">C0 · Round-robin</option>
+            <option value="csp">C1 · CSP schedule</option>
+            <option value="riskAware">C2 · CSP + risk</option>
           </select>
         </label>
         <label className="field"><span>Day scenario</span>

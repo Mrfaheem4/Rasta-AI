@@ -92,6 +92,8 @@ class Session:
             "stamp": stampLine,
             "mode": self.mode,
             "horizonSlots": inst.project.horizonSlots,
+            "edited": sorted(self.overrides),
+            "project": {name: getattr(inst.project, name) for name in sorted(projectNames)},
             **extra,
             "members": [{"name": name, "cmsId": cms} for name, cms in members],
             "instanceId": inst.instanceId,
@@ -129,6 +131,8 @@ def checkNumbers(instance: Instance) -> None:
     if type(instance.adversaryDepth) is not int or instance.adversaryDepth < 1:
         raise ValueError("adversaryDepth must be a whole number of at least 1")
     instance.project.check()
+    if instance.project.parcelsPerDay < len(instance.stops):
+        raise ValueError("parcelsPerDay must cover every delivery stop")
 
 
 def checkCells(instance: Instance) -> None:
@@ -136,3 +140,5 @@ def checkCells(instance: Instance) -> None:
     for r, c in [instance.start, *instance.stops]:
         if not (0 <= r < rows and 0 <= c < cols) or instance.grid[r, c] < 0:
             raise ValueError(f"cell {(r, c)} is outside the grid or blocked")
+    if not instance.stops or len({instance.start, *instance.stops}) != 1 + len(instance.stops):
+        raise ValueError("stops must be different cells away from the depot")

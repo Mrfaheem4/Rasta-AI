@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 import RunAll
 from api.Server import app, session
 from core.Instance import Instance
+from world.CostMap import buildCostMap
 from world.Disruptions import Disruptions
 
 client = TestClient(app)
@@ -70,3 +71,32 @@ def testOnlyAddsTheModulesItNeeds():
         "experiments.RouteExperiments",
         "experiments.Plots",
     ]
+
+
+def testInstanceReportsEditedFields():
+    assert client.get("/instance").json()["edited"] == []
+    body = edit(riskLambda=2).json()
+    assert body["edited"] == ["riskLambda"] and body["project"]["riskLambda"] == 2
+
+
+@pytest.mark.parametrize(
+    "stops", [[[20, 18], [20, 18]], [[27, 14]], []], ids=["repeated", "on the depot", "none"]
+)
+def testUnusableStopsAreRejected(stops):
+    assert edit(stops=stops).status_code == 400
+
+
+def testRiskAwareDayFollowsRiskCosts(monkeypatch):
+    slots = []
+
+    def costs(instance, slot):
+        slots.append(slot)
+        return buildCostMap(instance.grid, instance.terrainCost)
+
+    monkeypatch.setattr("api.FleetRoutes.riskCostMap", costs)
+    edit(parcelsPerDay=8)
+    risky = client.get("/day", params={"mode": "riskAware"}).json()
+    plain = client.get("/day", params={"mode": "csp"}).json()
+    assert risky["status"] == "completed" and slots
+    # Unchanged costs must reproduce the plain CSP day.
+    assert risky["metrics"] == plain["metrics"]

@@ -9,8 +9,8 @@ from world.Planner import Planner
 from world.World import World
 
 
-def main():
-    instance = Instance.load()
+def main(quick=False, instance=None):
+    instance = instance if instance is not None else Instance.load()
     parcels = stressParcels(instance)
     world = World(instance)
     planner = Planner(world)
@@ -24,7 +24,7 @@ def main():
     ]
     rows = []
     for label, inputs in (("generated stress day", parcels), ("feasible comparison fixture", fixture)):
-        for seed in range(5):
+        for seed in range(1 if quick else 5):
             result = schedule(
                 instance,
                 inputs,

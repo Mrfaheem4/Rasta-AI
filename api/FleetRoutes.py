@@ -1,4 +1,4 @@
-from functools import lru_cache
+from functools import cache, lru_cache
 from typing import Literal
 
 import numpy as np
@@ -8,24 +8,31 @@ from core.Config import stampLine
 from fleet.FleetCsp import slotCost
 from fleet.RoundRobin import roundRobin
 from fleet.Scheduler import schedule
+from risk.RiskMap import riskCostMap
 from world.Disruptions import Disruptions
 from world.FleetSimulator import FleetDay
 from world.Parcels import dailyParcels
 from world.Simulator import rivalStartFor
 from world.World import World
 
-DayMode = Literal["csp", "roundRobin"]
+# C1, C0 and C2 in the report: C2 drives the C1 schedule on risk-adjusted costs.
+DayMode = Literal["csp", "roundRobin", "riskAware"]
 
 
 def fleetRouter(getInstance, searchLock):
     router = APIRouter(prefix="/day")
 
     @lru_cache(maxsize=4)
+    def solveDay(instance, seed):
+        rivalHome = rivalStartFor(World(instance), np.random.default_rng(seed))
+        return schedule(instance, dailyParcels(instance), limit=50_000, rivalHome=rivalHome)
+
+    @lru_cache(maxsize=6)
     def runDay(instance, mode, seed, disrupted):
         parcels = dailyParcels(instance)
         rivalHome = rivalStartFor(World(instance), np.random.default_rng(seed))
-        if mode == "csp":
-            result = schedule(instance, parcels, limit=50_000, rivalHome=rivalHome)
+        if mode != "roundRobin":
+            result = solveDay(instance, seed)
             if result.schedule is None:
                 return {
                     "status": "limit" if result.limitHit else "infeasible",
@@ -43,7 +50,14 @@ def fleetRouter(getInstance, searchLock):
 
         with searchLock:
             callbacks = (Disruptions(instance),) if disrupted else ()
-            result = FleetDay(instance, parcels, assignment, budget, seed, rivalHome=rivalHome).run(callbacks)
+            costMap = cache(lambda slot: riskCostMap(instance, slot)) if mode == "riskAware" else None
+            day = FleetDay(instance, parcels, assignment, budget, seed, costMap, rivalHome=rivalHome)
+            try:
+                result = day.run(callbacks)
+            except FileNotFoundError as error:
+                raise HTTPException(
+                    503, "Generate risk data with python -m experiments.RiskExperiments"
+                ) from error
         return {
             "status": "completed",
             "mode": mode,

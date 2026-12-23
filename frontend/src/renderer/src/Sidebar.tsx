@@ -1,7 +1,7 @@
 import type { BackendInfo } from "../../shared/Bridge";
 import type { ThemeMode } from "./MapView";
 
-export type Screen = "routes" | "schedule" | "risk" | "fleet" | "dispatcher";
+export type Screen = "routes" | "schedule" | "risk" | "fleet" | "dispatcher" | "parameters";
 
 export const screens: { id: Screen; title: string }[] = [
   { id: "routes", title: "Routes" },
@@ -9,6 +9,7 @@ export const screens: { id: Screen; title: string }[] = [
   { id: "risk", title: "Risk" },
   { id: "fleet", title: "Fleet" },
   { id: "dispatcher", title: "Dispatcher" },
+  { id: "parameters", title: "Parameters" },
 ];
 
 const themeLabel: Record<ThemeMode, string> = { glade: "Glade", dark: "Obsidian", light: "Stone" };
@@ -19,13 +20,15 @@ interface TopBarProps {
   backend: BackendInfo | null;
   online: boolean;
   instanceLabel: string | null;
+  /** Parameters differ from the official instance. */
+  edited: boolean;
   theme: ThemeMode;
   onCycleTheme: () => void;
   present: boolean;
   onPresent: () => void;
 }
 
-export function Sidebar({ screen, onScreen, backend, online, instanceLabel, theme, onCycleTheme, present, onPresent }: TopBarProps) {
+export function Sidebar({ screen, onScreen, backend, online, instanceLabel, edited, theme, onCycleTheme, present, onPresent }: TopBarProps) {
   const address = backend?.baseUrl.replace(/^https?:\/\//, "") ?? "127.0.0.1:8000";
   return (
     <header className="topbar">
@@ -34,6 +37,7 @@ export function Sidebar({ screen, onScreen, backend, online, instanceLabel, them
         {instanceLabel && <>
           <span className="brandSep" aria-hidden>/</span>
           <span className="mono brandInstance" title="Instance ID">{instanceLabel}</span>
+          {edited && <span className="editedTag" title="Parameters differ from the official instance">edited</span>}
         </>}
       </div>
 
