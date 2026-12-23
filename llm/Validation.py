@@ -150,3 +150,57 @@ def validateProjectCall(name, args, instance):
             f"invalid_event_argument: {key}" for key in sorted(args.keys() - eventKeys - {"event", "slot"})
         )
     return not errors, errors, fixed
+
+
+numberWords = {
+    word: number
+    for number, word in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve".split()
+    )
+}
+numberWords.update(once=1, twice=2, both=2, pair=2, single=1, first=1, second=2, third=3)
+ungroundedSkip = {"start"}  # coordinates may be described in words ("top-left corner")
+
+
+def numbersInText(text: str) -> set[int]:
+    import re
+
+    found = {int(token) for token in re.findall(r"\d+", text)}
+    for low, high in re.findall(r"(\d+)\s*(?:to|-|through)\s*(\d+)", text):
+        found |= set(range(int(low), int(high) + 1))
+    found |= {numberWords[token] for token in re.findall(r"[a-z]+", text.lower()) if token in numberWords}
+    return found
+
+
+def integersIn(value) -> list[int]:
+    if isinstance(value, bool):
+        return []
+    if isinstance(value, int):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [number for item in value for number in integersIn(item)]
+    return []
+
+
+def groundingProblems(args: dict, requestText: str, name: str | None = None) -> list[str]:
+    """Integer values the model chose that the request never mentions (0 and 1 are always allowed).
+
+    A seed, slot, vehicle or stop that is in no digit or number word of the request was made up,
+    even when it is valid on its own, so the call is refused instead of run."""
+    import re
+
+    mentioned = numbersInText(requestText)
+    problems = []
+    if name == "simulate" and not re.search(
+        r"simulat|episode|\bday\b|\bseed|disrupt|play|what happens", requestText.lower()
+    ):
+        problems.append("ungrounded_tool: the request does not ask for a simulation; ask the user or refuse")
+    for key, value in args.items():
+        if key in ungroundedSkip:
+            continue
+        missing = sorted({number for number in integersIn(value) if number > 1 and number not in mentioned})
+        if missing:
+            problems.append(
+                f"ungrounded_value: {key} {missing} is not in the request; leave it out or ask the user"
+            )
+    return problems

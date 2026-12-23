@@ -463,7 +463,7 @@ input.select { padding-right: 6px; background-image: none; font-family: var(--fo
 .timeline { display: flex; flex-wrap: wrap; gap: 5px; }
 
 /* ---------- Dispatcher ---------- */
-.samples { display: grid; gap: 4px; }
+.samples { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
 .sampleButton {
   width: 100%; padding: 7px 9px; border-radius: var(--radiusSm);
   border: 1px solid var(--line); background: transparent; color: var(--textMuted); font: inherit; font-size: 12px; text-align: left; cursor: pointer;

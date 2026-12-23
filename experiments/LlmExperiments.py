@@ -12,19 +12,25 @@ import sys
 from pathlib import Path
 
 from core.Config import stampLine
+from core.Output import outputDirectory
 from experiments.Stamp import printTable, writeCsv
 from llm.Backends import backendNames, makeBackend
 from llm.Cases import buildCases, suiteNames
 from llm.Model import ModelUnavailableError, QwenModel, ensureReady, readinessProblems
 from llm.Pipeline import runCases, toolModes
+from llm.Prompt import promptStyles
 from llm.Scoring import caseRows, failureRows, summaryRows, trapModes
 from llm.WeightEdit import alphaSweep, deriveEdit, projectedWeights, tuningSplit
 
 quickLimit = 3
 
 
-def outputSuffix(backend, quick):
-    return ("" if backend == "qwen" else f"_{backend}") + ("_quick" if quick else "")
+def outputSuffix(backend, quick, tag=""):
+    return (
+        ("" if backend == "qwen" else f"_{backend}")
+        + (f"_{tag}" if tag else "")
+        + ("_quick" if quick else "")
+    )
 
 
 def labelled(records, label):
@@ -33,9 +39,9 @@ def labelled(records, label):
     return records
 
 
-def variants(backend, cases, editedModel, weightEdit, options, suffix):
+def variants(backend, cases, editedModel, weightEdit, options, suffix, grammar=False):
     """Yield (label, backend object) pairs. The weight edit is tuned on the tuning split only."""
-    base = makeBackend(backend, cases)
+    base = makeBackend(backend, cases, grammar=grammar)
     if backend != "qwen":
         yield backend, base
         return
@@ -77,17 +83,41 @@ def evaluate(
     toolMode="real",
     editedModel=None,
     weightEdit=False,
+    tag="",
+    resume=False,
+    caseIds=None,
+    style="v1",
+    budget=None,
+    grammar=False,
+    grounded=False,
+    oneSimulate=False,
 ):
     if backend == "qwen":
         ensureReady()
     cases = buildCases(selection, limit if limit is not None else (quickLimit if quick else None))
-    suffix = outputSuffix(backend, quick)
-    options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode}
+    if caseIds:
+        cases = [case for case in cases if case.id in caseIds]
+    suffix = outputSuffix(backend, quick, tag)
+    checkpoint = outputDirectory.get() / f"llm_checkpoint{suffix}.jsonl" if backend != "fake" else None
+    if checkpoint is not None and not resume:
+        checkpoint.unlink(missing_ok=True)
+    options = {
+        "retry": retry,
+        "toolMode": toolMode,
+        "trapMode": trapMode,
+        "style": style,
+        "budgetSeconds": budget,
+        "grounded": grounded,
+        "singleCall": ("simulate",) if oneSimulate else (),
+    }
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
-    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
+    for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix, grammar):
         records += labelled(
-            runCases(cases, model, log=lambda line: print(line, flush=True), **options), label
+            runCases(
+                cases, model, log=lambda line: print(line, flush=True), checkpoint=checkpoint, **options
+            ),
+            f"{label}-{tag}" if tag else label,
         )
 
     splits = None
@@ -125,6 +155,18 @@ def parseArgs(argv=None):
     parser.add_argument("--limit", type=int, help="keep the first N cases of each request set")
     parser.add_argument("--traps", choices=trapModes, default="lenient", help="trap scoring for passRate")
     parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
+    parser.add_argument("--prompt", choices=promptStyles, default="v1", help="system prompt style")
+    parser.add_argument("--budget", type=float, help="no new model call after this many seconds per case")
+    parser.add_argument(
+        "--grammar", action="store_true", help="llama backend: constrain replies with a GBNF grammar"
+    )
+    parser.add_argument(
+        "--ground", action="store_true", help="refuse integer values the request never mentions"
+    )
+    parser.add_argument("--one-simulate", action="store_true", help="a second simulate call is refused")
+    parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
+    parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
+    parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
     parser.add_argument("--quick", action="store_true", help=f"first {quickLimit} cases of each set")
     edit = parser.add_mutually_exclusive_group()
     edit.add_argument("--edited-model", type=Path, help="local directory with an edited checkpoint")
@@ -149,6 +191,14 @@ if __name__ == "__main__":
             toolMode=arguments.tools,
             editedModel=arguments.edited_model,
             weightEdit=arguments.weight_edit,
+            tag=arguments.tag,
+            style=arguments.prompt,
+            budget=arguments.budget,
+            grammar=arguments.grammar,
+            grounded=arguments.ground,
+            oneSimulate=arguments.one_simulate,
+            resume=arguments.resume,
+            caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )
     except ModelUnavailableError as error:
         print(error, file=sys.stderr)

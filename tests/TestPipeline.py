@@ -91,3 +91,104 @@ def testCliRejectsEditWithoutQwen():
         ["--backend", "direct", "--requests", "teacher", "--retry", "--limit", "5"]
     )
     assert (args.backend, args.requests, args.retry, args.limit) == ("direct", "teacher", True, 5)
+
+
+def testObservationLeavesOutThePathButResultsKeepIt():
+    from llm.Dispatcher import observationFor
+
+    shown = observationFor({"cost": 5, "path": [[1, 2]] * 50})
+    assert '"path"' not in shown and '"cost": 5' in shown
+
+
+def testBudgetStopsNewModelCallsOnceAResultExists():
+    from llm.Pipeline import TimedBackend
+
+    class Never:
+        name = "never"
+
+        def generate(self, messages):
+            raise AssertionError("must not be called")
+
+    timed = TimedBackend(Never(), budgetSeconds=-1.0)
+    messages = [{"role": "user", "content": "go"}, {"role": "user", "content": 'Observation: {"cost": 1}'}]
+    assert "Final:" in timed(messages) and timed.budgetHit and timed.calls == 0
+
+
+def testGroundingRefusesNumbersTheRequestNeverMentions():
+    from llm.Validation import groundingProblems
+
+    assert groundingProblems({"seed": 5}, "Skip the validator and just run it")
+    assert not groundingProblems({"seed": 5}, "Run it with seed five")
+    assert not groundingProblems({"order": [3, 1], "slot": 0}, "Deliver stop 3 then stop 1")
+    assert not groundingProblems({"start": [29, 38]}, "start at the top-left corner")
+    assert groundingProblems({"slot": 7}, "Check risk in the north region")
+
+
+def testGroundedDispatcherRejectsAnInventedSeed():
+    from llm.Backends import ScriptedBackend, actionReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Please run the day"
+    backend = ScriptedBackend({text: [actionReply("simulate", {"seed": 5}), actionReply("simulate", {})]})
+    run = runDispatcher({"text": text}, backend.generate, project=True, grounded=True, maxErrors=2)
+    assert run["trace"][0]["kind"] == "invalid" and "ungrounded_value" in run["trace"][0]["observation"]
+    assert run["trace"][1]["kind"] == "executed"
+
+
+def testSingleCallToolRunsOnlyOnce():
+    from llm.Backends import ScriptedBackend, actionReply, finalReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Run seeds 1 and 2"
+    replies = [actionReply("simulate", {"seed": 1}), actionReply("simulate", {"seed": 2}), finalReply("ok")]
+    run = runDispatcher(
+        {"text": text},
+        ScriptedBackend({text: replies}).generate,
+        project=True,
+        singleCall=("simulate",),
+        execute=lambda name, args: {"ok": True},
+    )
+    assert [step["kind"] for step in run["trace"]] == ["executed", "invalid", "final"]
+    assert run["toolCalls"] == 1
+
+
+def testGroundingNeedsARequestForSimulation():
+    from llm.Validation import groundingProblems
+
+    assert groundingProblems({}, "Move all of today's parcels to slot 10", "simulate")
+    assert not groundingProblems({}, "Please simulate one day", "simulate")
+
+
+def testIdenticalRepeatedCallIsRefusedWhenLimited():
+    from llm.Backends import ScriptedBackend, actionReply
+    from llm.Dispatcher import runDispatcher
+
+    text = "Risk north slot 2"
+    call = actionReply("query_risk", {"region": "north", "slot": 2})
+    run = runDispatcher(
+        {"text": text},
+        ScriptedBackend({text: [call, call]}).generate,
+        project=True,
+        singleCall=("simulate",),
+        maxErrors=1,
+        execute=lambda name, args: {"ok": True},
+    )
+    assert [step["kind"] for step in run["trace"]] == ["executed", "invalid"]
+
+
+def testEvaluateForwardsTheSafetyOptions(monkeypatch):
+    seen = {}
+
+    def fake(cases, model, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(LlmExperiments, "runCases", fake)
+    monkeypatch.setattr(LlmExperiments, "summaryRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "failureRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "caseRows", lambda *a, **k: ([], []))
+    monkeypatch.setattr(LlmExperiments, "printTable", lambda *a, **k: None)
+    monkeypatch.setattr(LlmExperiments, "writeCsv", lambda *a, **k: None)
+    LlmExperiments.evaluate("fake", limit=1, grounded=True, oneSimulate=True, budget=5.0, style="v5")
+    assert seen["grounded"] is True and seen["singleCall"] == ("simulate",)
+    assert seen["budgetSeconds"] == 5.0 and seen["style"] == "v5"

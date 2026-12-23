@@ -1,4 +1,3 @@
-from functools import cache
 from secrets import token_urlsafe
 from threading import Lock
 from time import monotonic
@@ -7,9 +6,9 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from core.Config import stampLine
-from llm.Dispatcher import executeProjectAction, runDispatcher
-from llm.Model import QwenModel
-from llm.Requests import projectRequests
+from llm.AppModel import answer, loadBackend, warmUp
+from llm.DemoPrompts import demoSamples
+from llm.Dispatcher import executeProjectAction
 from llm.Tools import baseInstance
 
 
@@ -20,15 +19,6 @@ class DispatchRequest(BaseModel):
 
 class ConfirmRequest(BaseModel):
     token: str = Field(min_length=1, max_length=100)
-
-
-@cache
-def loadModel():
-    try:
-        model = QwenModel()
-    except (ImportError, OSError, ValueError, RuntimeError):
-        return None
-    return model.generate
 
 
 def envelope(action=None, ok=None, reason=None, result=None, *, token=None, status="completed"):
@@ -75,27 +65,28 @@ def dispatchRouter(searchLock):
 
     @router.get("/options")
     def options():
+        warmUp()
         return {
             "stamp": stampLine,
-            "samples": [
-                {"id": requestId, "text": text, "action": {"tool": tool, "args": args}}
-                for requestId, text, tool, args, _ in projectRequests
-                if requestId in {1, 4, 6, 8, 11}
-            ],
+            "samples": demoSamples(),
         }
 
     @router.post("")
     def dispatch(req: DispatchRequest):
         if req.directAction is not None:
             return runAction(req.directAction)
+        unavailable = envelope(
+            reason="Local model unavailable. Use Direct tools to run a structured action.",
+            status="modelUnavailable",
+        )
+        backend = loadBackend()
+        if backend is None:
+            return unavailable
         with searchLock:
-            generate = loadModel()
-            if generate is None:
-                return envelope(
-                    reason="Local model unavailable. Use Direct tools to run a structured action.",
-                    status="modelUnavailable",
-                )
-            run = runDispatcher({"text": req.text}, generate, project=True)
+            try:
+                run = answer(req.text, backend)
+            except (OSError, RuntimeError):
+                return unavailable
         if run["needsConfirmation"]:
             action = run["pending"]
             return envelope(action, True, token=savePending(action), status="pending")

@@ -3,7 +3,7 @@ import json
 from core.Config import stampLine
 from llm.ProjectTools import projectSpecs, projectTools, stampedProjectResult
 from llm.Tools import baseInstance, tools, toolSpecs
-from llm.Validation import validateCall, validateProjectCall
+from llm.Validation import groundingProblems, validateCall, validateProjectCall
 
 
 def systemPrompt(project=False) -> str:
@@ -40,6 +40,15 @@ def parseReply(reply: str):
     return "", None, None, "reply has neither Action nor Final"
 
 
+def observationFor(result) -> str:
+    """The tool result as the model reads it. Long coordinate lists ("path") are left out: they can
+    be 1,600 tokens of digits that no answer needs. results and trace keep the full result."""
+    shown = (
+        {key: value for key, value in result.items() if key != "path"} if isinstance(result, dict) else result
+    )
+    return "Observation: " + json.dumps(shown)
+
+
 def emptyCounters() -> dict:
     return {"toolCalls": 0, "wrongTool": 0, "inventedArgs": 0, "invalidArgs": 0, "parseErrors": 0}
 
@@ -54,6 +63,8 @@ def runDispatcher(
     prompt=None,
     maxErrors=None,
     execute=None,
+    grounded=False,
+    singleCall=(),
 ) -> dict:
     """Run the Thought/Action loop. Each trace step has a kind: parse, unknownTool, invalid,
     badArgs, executed, pending or final. maxErrors stops after that many rejected replies
@@ -100,12 +111,26 @@ def runDispatcher(
             observation = f"unknown tool {action['tool']!r}; available: {sorted(available)}"
         else:
             name, args = action["tool"], action.get("args", {})
+            if name in singleCall and any(item["tool"] == name for item in results):
+                kind = "invalid"
+                observation = f"{name} already ran once for this request; reply with Final now"
+                record(kind, thought, action, observation, reply)
+                messages.append({"role": "user", "content": "Observation: " + observation})
+                errors += 1
+                if maxErrors is not None and errors >= maxErrors:
+                    break
+                continue
             if project:
                 ok, problems, fixed = validateProjectCall(name, args, baseInstance())
             else:
                 ok, problems, fixed = (
                     validateCall(name, args, baseInstance()) if validate else (True, [], args)
                 )
+            if ok and singleCall and any(item["tool"] == name and item["args"] == fixed for item in results):
+                ok, problems = False, [f"repeated_call: the same {name} call already ran; reply with Final"]
+            if ok and grounded:
+                problems = groundingProblems(fixed, request["text"], name)
+                ok = not problems
             if not ok:
                 if any("invented" in e for e in problems):
                     counters["inventedArgs"] += 1
@@ -128,7 +153,7 @@ def runDispatcher(
                     counters["toolCalls"] += 1
                     results.append({"tool": name, "args": fixed, "result": result})
                     record("executed", thought, action, result, reply, fixed)
-                    messages.append({"role": "user", "content": "Observation: " + json.dumps(result)})
+                    messages.append({"role": "user", "content": observationFor(result)})
                     continue
         record(kind, thought, action, observation, reply)
         messages.append({"role": "user", "content": "Observation: " + observation})
