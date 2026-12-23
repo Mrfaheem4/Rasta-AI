@@ -483,6 +483,14 @@ input.select { padding-right: 6px; background-image: none; font-family: var(--fo
 .turn details summary { cursor: pointer; font-size: 11.5px; color: var(--textMuted); }
 .turn details[open] summary { margin-bottom: 5px; }
 
+/* ---------- Gemini setup ---------- */
+.providerRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.setupDialog { width: min(440px, calc(100vw - 40px)); margin: auto; padding: 20px; color: var(--text); background: var(--card); border: 1px solid var(--lineStrong); border-radius: var(--radiusMd); }
+.setupDialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+.setupDialog form { display: grid; gap: 12px; }
+.setupDialog h2 { font-size: 15px; font-weight: 600; }
+.setupDialog a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+
 /* ---------- Stamp & Loading ---------- */
 .stamp {
   display: flex; align-items: center; justify-content: center; height: 26px; padding: 0 14px;
@@ -552,4 +560,4 @@ input.select { padding-right: 6px; background-image: none; font-family: var(--fo
 /* ---------- Present mode: larger, brighter text for a projector ---------- */
 [data-present] { --textFaint: var(--textMuted); }
 [data-present] .shell { grid-template-rows: 55px minmax(0, 1fr) 33px; }
-[data-present] :is(.topbar, .mapBar, .floatCard, .stamp, .mapHud, .matchHud, .eventCallouts, .matchBanner, .playbackBar) { zoom: 1.25; }
+[data-present] :is(.topbar, .mapBar, .floatCard, .stamp, .mapHud, .matchHud, .eventCallouts, .matchBanner, .playbackBar, .setupDialog) { zoom: 1.25; }
