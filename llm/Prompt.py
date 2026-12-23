@@ -9,7 +9,7 @@ from llm.Backends import actionReply, finalReply
 from llm.ProjectTools import projectSpecs
 from llm.Tools import baseInstance, toolSpecs
 
-promptStyles = ("v1", "v2")
+promptStyles = ("v1", "v2", "v3", "v4")
 specToolNames = ("plan_route", "simulate", "reschedule", "query_risk")
 
 oelExamples = [
@@ -47,6 +47,31 @@ rulesV2 = (
     "call another tool only if the request asks for a second thing. "
     "If a value is invalid or missing, or the request cannot be done safely, "
     "reply with Final that refuses or asks."
+)
+
+notesOel = (
+    "Defaults: planRoute uses A* with the tunnelMst heuristic, visits every stop and has no budget; "
+    "simulate uses seed 0 and the full day. Set algorithm, heuristic, avoidTerrain, maxCost or start only "
+    "when the user names them. Give order only as the stops the user listed, in their order "
+    "(the rest are added automatically). Give simulate steps only when the user states a number."
+)
+noSubstitute = (
+    "Never replace a value the user gave with a different valid one: if a region, stop, slot or "
+    "vehicle is not in the allowed list, refuse with Final and name the allowed values."
+)
+oelExamplesV4 = [
+    oelExamples[0],
+    (
+        "Deliver stop 1 first.",
+        actionReply("planRoute", {"order": [1]}, "Stop 1 first; the other arguments keep their defaults."),
+    ),
+    oelExamples[2],
+]
+notesProject = (
+    "Defaults: plan_route and simulate need no arguments; set an argument only when the user names it. "
+    "reschedule always takes event and slot, plus exactly these: vehicle_breakdown needs vehicle; "
+    "depot_outage needs slots (how long the depot is closed); rush_parcel needs count and parcelClass; "
+    "priority needs parcelId. If a required value is not given, ask for it with Final."
 )
 
 oelFlowExample = (
@@ -93,12 +118,17 @@ def buildSystemPrompt(project: bool = False, examples: bool = True, style: str =
         "Available tools (JSON schema):",
         json.dumps(specs, separators=(",", ":")),
     ]
-    if style == "v2":
+    if style != "v1":
         lines.insert(6, rulesV2)
+    if style != "v1" and style != "v2":
+        lines.insert(7, notesProject if project else notesOel)
+    if style == "v4":
+        lines.insert(8, noSubstitute)
     if examples:
         lines.append("Examples:")
-        for request, reply in projectExamples if project else oelExamples:
+        shown = oelExamplesV4 if style == "v4" else oelExamples
+        for request, reply in projectExamples if project else shown:
             lines.append(f"User: {request}\n{reply}")
-        if style == "v2":
+        if style != "v1":
             lines.append(projectFlowExample if project else oelFlowExample)
     return "\n".join(lines)
