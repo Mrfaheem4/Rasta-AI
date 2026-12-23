@@ -4,13 +4,13 @@ import {
   TILE,
   buildPixelRisk,
   buildPixelTerrain,
-  courierSprite,
   depotSprite,
   parcelSprite,
   portalSprite,
-  slimeSprite,
+  rivalTruckSprite,
   terrainNames,
   vanColors,
+  vanSprite,
 } from "./PixelAssets";
 import { costToReach, prepareTrace, SearchPlayback, type PreparedTrace } from "./SearchTimeline";
 import type {
@@ -170,7 +170,7 @@ export function PixelMap({
   const drag = useRef<{ x: number; y: number } | null>(null);
   const motion = useRef({
     disp: new Map<string, { x: number; y: number }>(),
-    facing: new Map<string, number>(),
+    heading: new Map<string, number>(),
     trail: new Map<string, [number, number][]>(),
     lastCell: new Map<string, string>(),
     lastFrameTime: performance.now(),
@@ -299,8 +299,8 @@ export function PixelMap({
 
       const boardOffsets = isComp ? [0, boardW + gapPx] : [0];
       const portalBright = Math.floor(now / 500) % 2 === 0;
-      const walkFrame = (Math.floor(now / 260) % 2) as 0 | 1;
-      const slimeFrame = (Math.floor(now / 360) % 2) as 0 | 1;
+      const beaconOn = Math.floor(now / 420) % 2 === 0;
+      const sirenOn = Math.floor(now / 220) % 2 === 0;
 
       boardOffsets.forEach((ox, boardIdx) => {
         // Crisp 2px pixel board frame
@@ -404,7 +404,7 @@ export function PixelMap({
         // Live actors (only on primary board)
         if (boardIdx === 0) {
           const entities = entitiesOf(act);
-          if (!act) { m.trail.clear(); m.lastCell.clear(); m.disp.clear(); }
+          if (!act) { m.trail.clear(); m.lastCell.clear(); m.disp.clear(); m.heading.clear(); }
           for (const e of entities) {
             const tx = e.cell[1] + 0.5;
             const ty = e.cell[0] + 0.5;
@@ -413,9 +413,17 @@ export function PixelMap({
               d = { x: tx, y: ty };
               m.disp.set(e.id, d);
             }
-            if (Math.abs(tx - d.x) > 0.05) m.facing.set(e.id, tx < d.x ? -1 : 1);
-            d.x += (tx - d.x) * 0.24;
-            d.y += (ty - d.y) * 0.24;
+            const ddx = tx - d.x;
+            const ddy = ty - d.y;
+            if (Math.hypot(ddx, ddy) > 0.05) {
+              // Snap heading to 4 cardinal directions for crisp pixel-art van rotation
+              const angle = Math.abs(ddx) >= Math.abs(ddy)
+                ? (ddx >= 0 ? 0 : Math.PI)
+                : (ddy >= 0 ? Math.PI / 2 : -Math.PI / 2);
+              m.heading.set(e.id, angle);
+            }
+            d.x += ddx * 0.24;
+            d.y += ddy * 0.24;
             const key = e.cell.join(",");
             if (m.lastCell.get(e.id) !== key) {
               m.lastCell.set(e.id, key);
@@ -437,27 +445,29 @@ export function PixelMap({
             ctx.globalAlpha = 1;
           }
 
-          // Sprites (16x16 couriers & rival slime with 3x3 danger zone)
+          // Sprites (directional 16x16 delivery vans & rival interceptor truck with 3x3 danger zone)
           for (const e of entities) {
             const d = m.disp.get(e.id)!;
             const ex = ox + d.x * TILE + e.slot * 3;
             const ey = d.y * TILE + e.slot * -2;
-            ctx.fillStyle = "rgba(0,0,0,0.42)";
-            ctx.fillRect(ex - 5, ey + 5, 10, 2.5);
+            const heading = m.heading.get(e.id) ?? 0;
             if (e.kind === "rival") {
               ctx.strokeStyle = "rgba(230, 104, 115, 0.4)";
               ctx.setLineDash([3, 3]);
               ctx.lineWidth = 1;
               ctx.strokeRect(ex - TILE * 1.5, ey - TILE * 1.5, TILE * 3, TILE * 3);
               ctx.setLineDash([]);
-              ctx.drawImage(slimeSprite(slimeFrame), ex - 8, ey - 8, 16, 16);
-              if (showLbl) drawTag(ctx, "RIVAL", ex, ey - 13, "#e66873", txt);
-            } else {
-              const flip = m.facing.get(e.id) ?? 1;
               ctx.save();
               ctx.translate(ex, ey);
-              if (flip < 0) ctx.scale(-1, 1);
-              ctx.drawImage(courierSprite(vanColors[(e.n ?? 0) % vanColors.length]!, walkFrame), -8, -8, 16, 16);
+              ctx.rotate(heading);
+              ctx.drawImage(rivalTruckSprite(sirenOn), -8, -8, 16, 16);
+              ctx.restore();
+              if (showLbl) drawTag(ctx, "RIVAL", ex, ey - 13, "#e66873", txt);
+            } else {
+              ctx.save();
+              ctx.translate(ex, ey);
+              ctx.rotate(heading);
+              ctx.drawImage(vanSprite(vanColors[(e.n ?? 0) % vanColors.length]!, beaconOn), -8, -8, 16, 16);
               ctx.restore();
               if (e.cargo > 0) {
                 ctx.fillStyle = "#121518"; ctx.fillRect(ex + 3, ey - 8, 5, 5);

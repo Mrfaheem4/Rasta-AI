@@ -273,84 +273,44 @@ const portalMap = [
   "................",
 ];
 
-// 16x16 Top-Down Pixel Courier (idle & walk bob)
-const courierMaps = [
-  [
-    ".....kkkkkk.....",
-    "....khhhhhhk....",
-    "...khhHHHHhhk...",
-    "...kffffffffk...",
-    "...kfkffffkfk...",
-    "....kffffffk....",
-    "...kkbbbbbbkk...",
-    "..kggbBBBBbggk..",
-    "..kggbbbbbbggk..",
-    "...kkbbbbbbkk...",
-    "....kppkkppk....",
-    "....kppkkppk....",
-    "....kdd..ddk....",
-    ".....kk..kk.....",
-    "................",
-    "................",
-  ],
-  [
-    "................",
-    ".....kkkkkk.....",
-    "....khhhhhhk....",
-    "...khhHHHHhhk...",
-    "...kffffffffk...",
-    "...kfkffffkfk...",
-    "....kffffffk....",
-    "...kkbbbbbbkk...",
-    "..kggbBBBBbggk..",
-    "..kggbbbbbbggk..",
-    "...kkbbbbbbkk...",
-    "...kppk..kppk...",
-    "...kddk..kddk...",
-    "....kk....kk....",
-    "................",
-    "................",
-  ],
+// 16x16 Top-Down Pixel Delivery Van (facing right +x, rotated to travel direction)
+const vanMap = [
+  "................",
+  "................",
+  "...ttt....ttt...",
+  ".kkkkkkkkkkkkk..",
+  "krbbbbbbbbbbbwk.",
+  "krbbbbBBBBbbwwhk",
+  "krbbBBBBBBBBwwhk",
+  "krbbBBBLBBBBwwhk",
+  "krbbBBBBBBBBwwhk",
+  "krbbbbBBBBbbwwhk",
+  "krbbbbbbbbbbbwk.",
+  ".kkkkkkkkkkkkk..",
+  "...ttt....ttt...",
+  "................",
+  "................",
+  "................",
 ];
 
-// 16x16 Expressive Rival Slime (normal & squished bounce)
-const slimeMaps = [
-  [
-    "................",
-    ".....kkkkkk.....",
-    "...kkttttttkk...",
-    "..kttTTttttttk..",
-    ".kttTTttttttttk.",
-    ".kttttttttttttk.",
-    "ktttwwttttwwtttk",
-    "ktttwkttttwktttk",
-    "kttttttttttttttk",
-    "kttddddddddddttk",
-    ".kddddddddddddk.",
-    "..kkkkkkkkkkkk..",
-    "................",
-    "................",
-    "................",
-    "................",
-  ],
-  [
-    "................",
-    "................",
-    "....kkkkkkkk....",
-    "..kkttTTttttkk..",
-    ".kttTTttttttttk.",
-    "kttttttttttttttk",
-    "ktttwwttttwwtttk",
-    "ktttwkttttwktttk",
-    "kttddddddddddttk",
-    "kddddddddddddddk",
-    ".kkkkkkkkkkkkkk.",
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-  ],
+// 16x16 Top-Down Pixel Rival Pickup / Interceptor (facing right +x)
+const rivalTruckMap = [
+  "................",
+  "................",
+  "..ttt......ttt..",
+  ".kkkkkkkkkkkkk..",
+  "krdddddcccbbwwk.",
+  "krdddddccCCbwwhk",
+  "krdddddccCSbwwhk",
+  "krdddddccCSbwwhk",
+  "krdddddccCCbwwhk",
+  "krdddddcccbbwwk.",
+  ".kkkkkkkkkkkkk..",
+  "..ttt......ttt..",
+  "................",
+  "................",
+  "................",
+  "................",
 ];
 
 // 8x8 Bound Parcel Crate
@@ -391,26 +351,30 @@ export const portalSprite = (bright: boolean) =>
     W: bright ? "#e3fcff" : "#a8eef2",
   });
 
-export const courierSprite = (color: string, frame: 0 | 1) =>
-  makeSprite(16, "courier" + frame, courierMaps[frame]!, {
-    k: "#121518",
-    h: "#5c3620",
-    H: "#855233",
-    f: "#f2c6a0",
+export const vanSprite = (color: string, beaconOn: boolean) =>
+  makeSprite(16, beaconOn ? "van1" : "van0", vanMap, {
+    k: "#101418",
+    t: "#1b2026",
     b: color,
-    B: "#edf2ee",
-    g: "#d6ba8c",
-    p: "#2c3d59",
-    d: "#1f2938",
+    B: "#e6f2ec",
+    w: "#183342",
+    h: "#fff0b5",
+    r: "#d94c4c",
+    L: beaconOn ? "#f7d47c" : "#8f7338",
   });
 
-export const slimeSprite = (frame: 0 | 1) =>
-  makeSprite(16, "slime" + frame, slimeMaps[frame]!, {
-    k: "#181014",
-    t: "#e66873",
-    T: "#ff9ea6",
-    d: "#ad3e4b",
-    w: "#ffffff",
+export const rivalTruckSprite = (sirenOn: boolean) =>
+  makeSprite(16, sirenOn ? "rival1" : "rival0", rivalTruckMap, {
+    k: "#140d10",
+    t: "#1b2026",
+    c: "#d94c5a",
+    C: "#f28590",
+    b: "#ad3442",
+    d: "#3b2228",
+    w: "#182833",
+    h: "#ffe8a3",
+    r: "#8a1c28",
+    S: sirenOn ? "#ffffff" : "#ff334b",
   });
 
 export const parcelSprite = (color: string) =>
