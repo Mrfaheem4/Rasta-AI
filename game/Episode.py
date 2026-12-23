@@ -7,6 +7,13 @@ winMultiplier = 3
 drawMultiplier = 6
 
 
+def judge(done: bool, steps: int, limit: int) -> str:
+    """Official result, where limit = drawMultiplier * plannedSteps. A game stopped early is unfinished."""
+    if not done:
+        return "loss" if steps >= limit else "unfinished"
+    return "win" if steps <= limit * winMultiplier // drawMultiplier else "draw"
+
+
 def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int, *, trace=None) -> dict:
     """Alternate agent and rival steps until delivery or maxSteps agent steps. Callers pass
     maxSteps = drawMultiplier * plannedSteps. win: delivered within winMultiplier * plannedSteps;
@@ -48,14 +55,8 @@ def runEpisode(world, rng, agent, rival, rivalStart, maxSteps: int, *, trace=Non
                 )
             )
     s = sim.state
-    if not sim.done():
-        outcome = "loss"
-    elif s.step <= maxSteps * winMultiplier // drawMultiplier:
-        outcome = "win"
-    else:
-        outcome = "draw"
     return {
-        "outcome": outcome,
+        "outcome": judge(sim.done(), s.step, maxSteps),
         "cost": s.cost,
         "steps": s.step,
         "slips": s.slips,
