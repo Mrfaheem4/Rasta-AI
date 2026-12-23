@@ -21,9 +21,11 @@ interface TopBarProps {
   instanceLabel: string | null;
   theme: ThemeMode;
   onCycleTheme: () => void;
+  present: boolean;
+  onPresent: () => void;
 }
 
-export function Sidebar({ screen, onScreen, backend, online, instanceLabel, theme, onCycleTheme }: TopBarProps) {
+export function Sidebar({ screen, onScreen, backend, online, instanceLabel, theme, onCycleTheme, present, onPresent }: TopBarProps) {
   const address = backend?.baseUrl.replace(/^https?:\/\//, "") ?? "127.0.0.1:8000";
   return (
     <header className="topbar">
@@ -52,8 +54,12 @@ export function Sidebar({ screen, onScreen, backend, online, instanceLabel, them
       <div className="topRight">
         <span className="apiIndicator" title={(backend?.origin === "reused" ? "Reused server at " : "Backend at ") + address}>
           <span className="statusDot" data-state={online ? "up" : "down"} />
-          <span className="mono">{online ? address : "offline"}</span>
+          <span>{online ? "online" : "offline"}</span>
         </span>
+        <button type="button" className="themeToggle" aria-pressed={present} onClick={onPresent}
+          title="Larger, brighter text for a projector">
+          Present
+        </button>
         <button
           type="button"
           className="themeToggle"

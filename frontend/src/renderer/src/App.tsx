@@ -33,10 +33,11 @@ export function App() {
   const [online, setOnline] = useState(true);
   const [screen, setScreen] = useState<Screen>("routes");
   const [theme, setTheme] = useState<ThemeMode>(readSavedTheme);
+  const [present, setPresent] = useState(() => localStorage.getItem("rasta-present") === "yes");
   const [plan, setPlan] = useState<PlanResult | null>(null);
   const [planLabel, setPlanLabel] = useState("Search");
   const [comparePlan, setComparePlan] = useState<CompareRun | null>(null);
-  const [showExpanded, setShowExpanded] = useState(false);
+  const [showExpanded, setShowExpanded] = useState(true);
   const [riskView, setRiskView] = useState<RiskView>({});
   const [replayBundle, setReplayBundle] = useState<ReplayBundle | null>(null);
   const [dispatchRoute, setDispatchRoute] = useState<DrawnRoute | null>(null);
@@ -60,6 +61,11 @@ export function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("rasta-theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-present", present);
+    localStorage.setItem("rasta-present", present ? "yes" : "no");
+  }, [present]);
 
   useEffect(() => {
     void loadInstance();
@@ -105,11 +111,6 @@ export function App() {
   if (screen === "routes" && plan?.found) {
     routes = [plan.path];
     routeLabel = planLabel;
-    chips = <>
-      <Metric label="Cost" value={number.format(plan.cost ?? 0)} />
-      <Metric label="Expanded" value={plan.nodesExpanded.toLocaleString()} />
-      <Metric label="Runtime" value={number.format(plan.runtime * 1000) + " ms"} />
-    </>;
   } else if (screen === "risk" && riskView.route) {
     routes = [riskView.route.path];
     routeLabel = riskView.routeLabel;
@@ -125,10 +126,6 @@ export function App() {
       {dispatchRoute.cost !== undefined && <Metric label="Cost" value={number.format(dispatchRoute.cost)} />}
       {dispatchRoute.nodesExpanded !== undefined && <Metric label="Expanded" value={dispatchRoute.nodesExpanded.toLocaleString()} />}
     </>;
-  } else if (screen === "fleet" && replay) {
-    chips = "vans" in replay
-      ? <Metric label={"Slot " + replay.slot} value={"Turn " + replay.turn} />
-      : <Metric label="Turn" value={replay.step} />;
   }
 
   // Gamified overlay rendered inside the 3D map viewport during Fleet/Rival playback
@@ -164,9 +161,9 @@ export function App() {
   return (
     <div className="shell">
       <Sidebar screen={screen} onScreen={changeScreen} backend={backend} online={online} instanceLabel={instance.instanceId}
-        theme={theme} onCycleTheme={cycleTheme} />
+        theme={theme} onCycleTheme={cycleTheme} present={present} onPresent={() => setPresent(!present)} />
       <main className="stage">
-        <MapView instance={instance} theme={theme} routes={routes} routeLabel={routeLabel} chips={chips} overlay={gameOverlay}
+        <MapView instance={instance} theme={theme} present={present} routes={routes} routeLabel={routeLabel} chips={chips} overlay={gameOverlay}
           risk={screen === "risk" ? riskView.grid : undefined}
           search={screen === "routes" && showExpanded ? searchTrace : undefined}
           compare={screen === "routes" && showExpanded ? compareTrace : undefined}

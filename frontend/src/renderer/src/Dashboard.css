@@ -13,7 +13,7 @@
   --lineStrong: #2c2c33;
   --text: #f4f4f5;
   --textMuted: #a1a1aa;
-  --textFaint: #6f6f79;
+  --textFaint: #8b8b95;
 
   --cta: #f4f4f5;
   --ctaHover: #e4e4e7;
@@ -59,7 +59,7 @@
   --lineStrong: #2d4c50;
   --text: #edf2ee;
   --textMuted: #9cb5b3;
-  --textFaint: #647f7e;
+  --textFaint: #7c9896;
 
   --cta: #e6cfa8;
   --ctaHover: #d6ba8c;
@@ -198,7 +198,8 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
-.themeToggle:hover { background: var(--surface); color: var(--text); }
+.themeToggle[aria-pressed="true"] { background: var(--cta); border-color: var(--cta); color: var(--ctaText); }
+.themeToggle:not([aria-pressed="true"]):hover { background: var(--surface); color: var(--text); }
 .mono { font-family: var(--fontMono); font-size: 0.92em; font-variant-numeric: tabular-nums; }
 
 /* ---------- Flush 2-Column Stage (Map | 1px divider | Inspector) ---------- */
@@ -300,7 +301,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .legendCost { color: var(--textFaint); font-family: var(--fontMono); font-size: 10.5px; margin-left: 1px; }
 .blockedText { color: var(--rose); }
 .legendItem .markerIcon { width: 12px; height: 12px; }
-.riskScale { width: 64px; height: 5px; border-radius: 2px; background: var(--peach); }
+.riskScale { width: 64px; height: 5px; border-radius: 2px; background: linear-gradient(90deg, rgb(110, 176, 214), rgb(227, 186, 112), rgb(232, 92, 115)); }
 
 /* ---------- Flush Right Inspector ---------- */
 .floatCard {
@@ -314,7 +315,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
   background: var(--card);
   border-left: 1px solid var(--line);
 }
-.floatCard:has(.scheduleScroll) { width: min(620px, calc(100vw - 440px)); }
+.floatCard:has(> div:not([hidden]) .scheduleScroll) { width: min(620px, calc(100vw - 440px)); }
 
 .cardHead {
   display: grid;
@@ -334,6 +335,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .divider { height: 1px; background: var(--line); border: 0; margin: 0; flex: none; }
 .body { font-size: 12.5px; color: var(--textMuted); line-height: 1.5; }
 .hint { font-size: 11.5px; color: var(--textFaint); }
+.concept { font-size: 12.5px; line-height: 1.5; color: var(--text); padding-left: 10px; border-left: 2px solid var(--accent); }
 
 /* Clean hairline stat strip */
 .statRow {
@@ -433,7 +435,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .timeBarTrack { width: 52px; height: 3px; background: var(--surfaceHover); border-radius: 2px; overflow: hidden; }
 .timeBarFill { height: 100%; background: var(--accent); }
 
-.scheduleScroll { overflow: auto; border: 1px solid var(--line); border-radius: var(--radiusSm); background: var(--bg); }
+.scheduleScroll { flex: none; overflow: auto; border: 1px solid var(--line); border-radius: var(--radiusSm); background: var(--bg); }
 .scheduleGrid { border-collapse: collapse; width: 100%; font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .scheduleGrid thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); font-weight: 500; color: var(--textMuted); font-size: 11px; padding: 6px 5px; }
 .scheduleGrid tbody th { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; font-weight: 500; font-size: 11.5px; padding: 6px 9px; }
@@ -443,6 +445,7 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .parcelChip[data-class="fragile"] { background: rgba(240, 180, 41, 0.14); color: var(--peach); }
 .parcelChip[data-class="cold_chain"] { background: rgba(56, 189, 248, 0.14); color: var(--sky); }
 .parcelChip[data-class="hazmat"] { background: rgba(229, 83, 75, 0.14); color: var(--rose); }
+.parcelChip[data-late] { box-shadow: inset 0 0 0 1.5px var(--rose); }
 .classLegend { display: flex; flex-wrap: wrap; gap: 5px; }
 .classLegend .parcelChip { display: inline-block; margin: 0; padding: 2px 6px; }
 .disclosure summary { cursor: pointer; font-size: 12px; color: var(--peach); }
@@ -542,3 +545,8 @@ h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
 .simBar { height: 3px; border-radius: 2px; background: var(--surfaceHover); overflow: hidden; position: relative; }
 .simBar::after { content: ""; position: absolute; inset: 0; width: 34%; background: var(--accent); animation: slideFlat 1.15s ease-in-out infinite; }
 @keyframes slideFlat { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+
+/* ---------- Present mode: larger, brighter text for a projector ---------- */
+[data-present] { --textFaint: var(--textMuted); }
+[data-present] .shell { grid-template-rows: 55px minmax(0, 1fr) 33px; }
+[data-present] :is(.topbar, .mapBar, .floatCard, .stamp, .mapHud, .matchHud, .eventCallouts, .matchBanner, .playbackBar) { zoom: 1.25; }
