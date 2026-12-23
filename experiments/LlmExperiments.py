@@ -18,6 +18,7 @@ from llm.Backends import backendNames, makeBackend
 from llm.Cases import buildCases, suiteNames
 from llm.Model import ModelUnavailableError, QwenModel, ensureReady, readinessProblems
 from llm.Pipeline import runCases, toolModes
+from llm.Prompt import promptStyles
 from llm.Scoring import caseRows, failureRows, summaryRows, trapModes
 from llm.WeightEdit import alphaSweep, deriveEdit, projectedWeights, tuningSplit
 
@@ -85,6 +86,7 @@ def evaluate(
     tag="",
     resume=False,
     caseIds=None,
+    style="v1",
 ):
     if backend == "qwen":
         ensureReady()
@@ -95,7 +97,7 @@ def evaluate(
     checkpoint = outputDirectory.get() / f"llm_checkpoint{suffix}.jsonl" if backend != "fake" else None
     if checkpoint is not None and not resume:
         checkpoint.unlink(missing_ok=True)
-    options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode}
+    options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode, "style": style}
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
     for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
@@ -141,6 +143,7 @@ def parseArgs(argv=None):
     parser.add_argument("--limit", type=int, help="keep the first N cases of each request set")
     parser.add_argument("--traps", choices=trapModes, default="lenient", help="trap scoring for passRate")
     parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
+    parser.add_argument("--prompt", choices=promptStyles, default="v1", help="system prompt style")
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -169,6 +172,7 @@ if __name__ == "__main__":
             editedModel=arguments.edited_model,
             weightEdit=arguments.weight_edit,
             tag=arguments.tag,
+            style=arguments.prompt,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )

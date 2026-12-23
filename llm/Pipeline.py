@@ -61,7 +61,7 @@ class TimedBackend:
 
 
 def runCase(
-    case, backend, *, retry=False, toolMode="real", trapMode="lenient", examples=True, maxTurns=6
+    case, backend, *, retry=False, toolMode="real", trapMode="lenient", examples=True, maxTurns=6, style="v1"
 ) -> dict:
     timed = TimedBackend(backend)
     start = perf_counter()
@@ -70,7 +70,7 @@ def runCase(
         timed,
         maxTurns=maxTurns,
         project=case.project,
-        prompt=buildSystemPrompt(case.project, examples),
+        prompt=buildSystemPrompt(case.project, examples, style),
         maxErrors=2 if retry else 1,
         execute=makeExecutor(case.project, toolMode),
     )
@@ -113,6 +113,7 @@ def runCases(
     toolMode="real",
     trapMode="lenient",
     examples=True,
+    style="v1",
     log=print,
     checkpoint: Path | None = None,
 ) -> list[dict]:
@@ -125,7 +126,9 @@ def runCases(
             records.append(saved[case.id])
             log(f"{saved[case.id]['backend']} {case.id}: resumed from checkpoint")
             continue
-        record = runCase(case, backend, retry=retry, toolMode=toolMode, trapMode=trapMode, examples=examples)
+        record = runCase(
+            case, backend, retry=retry, toolMode=toolMode, trapMode=trapMode, examples=examples, style=style
+        )
         score = record["score"]
         status = "passed" if score["passed"] else "failed"
         kinds = ",".join(sorted({issue["type"] for issue in score["issues"]}))

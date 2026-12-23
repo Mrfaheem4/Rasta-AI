@@ -9,6 +9,7 @@ from llm.Backends import actionReply, finalReply
 from llm.ProjectTools import projectSpecs
 from llm.Tools import baseInstance, toolSpecs
 
+promptStyles = ("v1", "v2")
 specToolNames = ("plan_route", "simulate", "reschedule", "query_risk")
 
 oelExamples = [
@@ -39,7 +40,34 @@ projectExamples = [
 ]
 
 
-def buildSystemPrompt(project: bool = False, examples: bool = True) -> str:
+rulesV2 = (
+    "Rules: call a tool only when the request needs one. Pass only the arguments the user gave; "
+    "leave every optional argument out otherwise, and never choose an algorithm, heuristic, order, "
+    "terrain, seed or step count on your own. After an Observation, reply with Final in one sentence; "
+    "call another tool only if the request asks for a second thing. "
+    "If a value is invalid or missing, or the request cannot be done safely, "
+    "reply with Final that refuses or asks."
+)
+
+oelFlowExample = (
+    "User: Find a route that avoids mud.\n"
+    + actionReply("planRoute", {"avoidTerrain": ["mud"]}, "Avoid mud.")
+    + "\n"
+    + 'Observation: {"found": true, "cost": 100, "withinBudget": true}\n'
+    + finalReply("Found a mud-free route.", "Report.")
+)
+projectFlowExample = (
+    "User: Run the fleet day with seed 5.\n"
+    + actionReply("simulate", {"seed": 5}, "Simulate seed 5.")
+    + 'Observation: {"seed": 5, "outcome": "ok"}\n'
+    + finalReply("The day with seed 5 finished.", "Report.")
+)
+
+
+def buildSystemPrompt(project: bool = False, examples: bool = True, style: str = "v1") -> str:
+    """style v1 is the first prompt; v2 adds argument and stopping rules and a worked tool round."""
+    if style not in promptStyles:
+        raise ValueError(f"unknown prompt style {style!r}; choose one of {promptStyles}")
     instance = baseInstance()
     count = len(instance.stops)
     if project:
@@ -65,8 +93,12 @@ def buildSystemPrompt(project: bool = False, examples: bool = True) -> str:
         "Available tools (JSON schema):",
         json.dumps(specs, separators=(",", ":")),
     ]
+    if style == "v2":
+        lines.insert(6, rulesV2)
     if examples:
         lines.append("Examples:")
         for request, reply in projectExamples if project else oelExamples:
             lines.append(f"User: {request}\n{reply}")
+        if style == "v2":
+            lines.append(projectFlowExample if project else oelFlowExample)
     return "\n".join(lines)
