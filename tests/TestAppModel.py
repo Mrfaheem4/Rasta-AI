@@ -45,3 +45,19 @@ def testMissingModelIsReportedAndTriedAgain(monkeypatch):
     backend = ScriptedBackend()
     monkeypatch.setattr(AppModel, "QwenModel", lambda: backend)
     assert AppModel.loadBackend() is backend
+
+
+def testClosingTheAppStopsTheModelServer():
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from api.Server import app
+    from llm.LlamaCpp import startedServers
+
+    process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    startedServers.append(process)
+    with TestClient(app):
+        assert process.poll() is None
+    assert process.poll() is not None and startedServers == []
