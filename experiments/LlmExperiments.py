@@ -87,6 +87,7 @@ def evaluate(
     resume=False,
     caseIds=None,
     style="v1",
+    budget=None,
 ):
     if backend == "qwen":
         ensureReady()
@@ -97,7 +98,13 @@ def evaluate(
     checkpoint = outputDirectory.get() / f"llm_checkpoint{suffix}.jsonl" if backend != "fake" else None
     if checkpoint is not None and not resume:
         checkpoint.unlink(missing_ok=True)
-    options = {"retry": retry, "toolMode": toolMode, "trapMode": trapMode, "style": style}
+    options = {
+        "retry": retry,
+        "toolMode": toolMode,
+        "trapMode": trapMode,
+        "style": style,
+        "budgetSeconds": budget,
+    }
     print(f"{len(cases)} cases, backend {backend}, retry {retry}, traps {trapMode}, tools {toolMode}")
     records = []
     for label, model in variants(backend, cases, editedModel, weightEdit, options, suffix):
@@ -144,6 +151,7 @@ def parseArgs(argv=None):
     parser.add_argument("--traps", choices=trapModes, default="lenient", help="trap scoring for passRate")
     parser.add_argument("--tools", choices=toolModes, default="real", help="run real tools or stubs")
     parser.add_argument("--prompt", choices=promptStyles, default="v1", help="system prompt style")
+    parser.add_argument("--budget", type=float, help="no new model call after this many seconds per case")
     parser.add_argument("--tag", default="", help="label for this run, added to the output file names")
     parser.add_argument("--resume", action="store_true", help="continue from the run's checkpoint file")
     parser.add_argument("--cases", help="comma-separated case ids to run (a subset)")
@@ -173,6 +181,7 @@ if __name__ == "__main__":
             weightEdit=arguments.weight_edit,
             tag=arguments.tag,
             style=arguments.prompt,
+            budget=arguments.budget,
             resume=arguments.resume,
             caseIds=set(arguments.cases.split(",")) if arguments.cases else None,
         )

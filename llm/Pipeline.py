@@ -6,6 +6,7 @@ from time import perf_counter
 
 from core.Config import stampLine
 from core.Output import outputDirectory
+from llm.Backends import finalReply
 from llm.Dispatcher import runDispatcher
 from llm.ProjectTools import stampedProjectResult
 from llm.Prompt import buildSystemPrompt
@@ -44,26 +45,51 @@ def makeExecutor(project: bool, mode: str = "real"):
 
 
 class TimedBackend:
-    """Wrap a backend to count calls and time them."""
+    """Wrap a backend to count calls and time them.
 
-    def __init__(self, backend):
+    With budgetSeconds set, no new model call starts once that much time has passed since the
+    case began and a tool result is already available: the reply is a Final line that shows it."""
+
+    def __init__(self, backend, budgetSeconds=None):
         self.backend = backend
+        self.budgetSeconds = budgetSeconds
+        self.began = perf_counter()
         self.calls = 0
         self.seconds = 0.0
+        self.promptSeconds = 0.0
+        self.decodeSeconds = 0.0
+        self.budgetHit = False
 
     def __call__(self, messages):
+        hasResult = any(m["content"].startswith("Observation: {") for m in messages if m["role"] == "user")
+        if self.budgetSeconds is not None and hasResult and perf_counter() - self.began > self.budgetSeconds:
+            self.budgetHit = True
+            return finalReply("Time limit reached; the last tool result above is the answer.", "Stop.")
         start = perf_counter()
         try:
             return self.backend.generate(messages)
         finally:
             self.calls += 1
             self.seconds += perf_counter() - start
+            timings = getattr(self.backend, "lastTimings", None)
+            if timings:
+                self.promptSeconds += timings["promptSeconds"]
+                self.decodeSeconds += timings["decodeSeconds"]
 
 
 def runCase(
-    case, backend, *, retry=False, toolMode="real", trapMode="lenient", examples=True, maxTurns=6, style="v1"
+    case,
+    backend,
+    *,
+    retry=False,
+    toolMode="real",
+    trapMode="lenient",
+    examples=True,
+    maxTurns=3,
+    style="v1",
+    budgetSeconds=None,
 ) -> dict:
-    timed = TimedBackend(backend)
+    timed = TimedBackend(backend, budgetSeconds)
     start = perf_counter()
     run = runDispatcher(
         {"text": case.text},
@@ -84,6 +110,9 @@ def runCase(
         "seconds": elapsed,
         "generateCalls": timed.calls,
         "generateSeconds": timed.seconds,
+        "promptSeconds": timed.promptSeconds,
+        "decodeSeconds": timed.decodeSeconds,
+        "budgetHit": timed.budgetHit,
         "retry": retry,
         "toolMode": toolMode,
     }
@@ -114,6 +143,7 @@ def runCases(
     trapMode="lenient",
     examples=True,
     style="v1",
+    budgetSeconds=None,
     log=print,
     checkpoint: Path | None = None,
 ) -> list[dict]:
@@ -127,7 +157,14 @@ def runCases(
             log(f"{saved[case.id]['backend']} {case.id}: resumed from checkpoint")
             continue
         record = runCase(
-            case, backend, retry=retry, toolMode=toolMode, trapMode=trapMode, examples=examples, style=style
+            case,
+            backend,
+            retry=retry,
+            toolMode=toolMode,
+            trapMode=trapMode,
+            examples=examples,
+            style=style,
+            budgetSeconds=budgetSeconds,
         )
         score = record["score"]
         status = "passed" if score["passed"] else "failed"

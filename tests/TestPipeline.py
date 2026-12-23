@@ -91,3 +91,24 @@ def testCliRejectsEditWithoutQwen():
         ["--backend", "direct", "--requests", "teacher", "--retry", "--limit", "5"]
     )
     assert (args.backend, args.requests, args.retry, args.limit) == ("direct", "teacher", True, 5)
+
+
+def testObservationLeavesOutThePathButResultsKeepIt():
+    from llm.Dispatcher import observationFor
+
+    shown = observationFor({"cost": 5, "path": [[1, 2]] * 50})
+    assert '"path"' not in shown and '"cost": 5' in shown
+
+
+def testBudgetStopsNewModelCallsOnceAResultExists():
+    from llm.Pipeline import TimedBackend
+
+    class Never:
+        name = "never"
+
+        def generate(self, messages):
+            raise AssertionError("must not be called")
+
+    timed = TimedBackend(Never(), budgetSeconds=-1.0)
+    messages = [{"role": "user", "content": "go"}, {"role": "user", "content": 'Observation: {"cost": 1}'}]
+    assert "Final:" in timed(messages) and timed.budgetHit and timed.calls == 0

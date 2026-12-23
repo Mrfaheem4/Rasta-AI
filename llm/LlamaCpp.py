@@ -74,6 +74,7 @@ class LlamaBackend:
         self.maxNewTokens = maxNewTokens
         self.grammar = grammar
         self.process = None
+        self.lastTimings = {"promptSeconds": 0.0, "decodeSeconds": 0.0}
         self.gguf = gguf if gguf is not None else ggufPath()
         self.source = self.gguf if self.gguf is not None else Path("llama-server")
         self.device = "cpu"
@@ -153,6 +154,8 @@ class LlamaBackend:
             headers={"Content-Type": "application/json"},
         )
         text = ""
+        start = time.perf_counter()
+        firstText = None
         try:
             response = urllib.request.urlopen(request, timeout=600)  # noqa: S310 (local http only)
         except urllib.error.HTTPError as error:
@@ -166,9 +169,15 @@ class LlamaBackend:
                 if not line.startswith("data:") or line.endswith("[DONE]"):
                     continue
                 choices = json.loads(line[5:]).get("choices") or [{}]
-                text += choices[0].get("delta", {}).get("content") or ""
+                piece = choices[0].get("delta", {}).get("content") or ""
+                if piece and firstText is None:
+                    firstText = time.perf_counter()
+                text += piece
                 if completeAction(text):
                     break
+        end = time.perf_counter()
+        first = firstText if firstText is not None else end
+        self.lastTimings = {"promptSeconds": first - start, "decodeSeconds": end - first}
         return text.rsplit("</think>", 1)[-1].strip()
 
 

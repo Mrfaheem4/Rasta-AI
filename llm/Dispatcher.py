@@ -40,6 +40,15 @@ def parseReply(reply: str):
     return "", None, None, "reply has neither Action nor Final"
 
 
+def observationFor(result) -> str:
+    """The tool result as the model reads it. Long coordinate lists ("path") are left out: they can
+    be 1,600 tokens of digits that no answer needs. results and trace keep the full result."""
+    shown = (
+        {key: value for key, value in result.items() if key != "path"} if isinstance(result, dict) else result
+    )
+    return "Observation: " + json.dumps(shown)
+
+
 def emptyCounters() -> dict:
     return {"toolCalls": 0, "wrongTool": 0, "inventedArgs": 0, "invalidArgs": 0, "parseErrors": 0}
 
@@ -128,7 +137,7 @@ def runDispatcher(
                     counters["toolCalls"] += 1
                     results.append({"tool": name, "args": fixed, "result": result})
                     record("executed", thought, action, result, reply, fixed)
-                    messages.append({"role": "user", "content": "Observation: " + json.dumps(result)})
+                    messages.append({"role": "user", "content": observationFor(result)})
                     continue
         record(kind, thought, action, observation, reply)
         messages.append({"role": "user", "content": "Observation: " + observation})
