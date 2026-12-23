@@ -103,7 +103,7 @@ export interface SimFrame {
   mode: "plan" | "contest" | "sidestep";
   done: boolean;
   plannedPath?: Cell[];
-  outcome?: "win" | "draw" | "loss" | null;
+  outcome?: "win" | "draw" | "loss" | "unfinished" | null;
 }
 
 export interface SimStart extends Stamped {
@@ -187,6 +187,10 @@ export interface ScheduleResult extends Stamped {
   parcels: Parcel[];
   assignments: Assignment[] | null;
   emptyDomains: number[];
+  /** Result of the problem with every parcel on time; the plan above may relax some deadlines. */
+  strictStatus: SolverStatus | "unresolved";
+  late: number[];
+  deferred: number[];
   assignmentsTried: number;
   runtime: number;
 }

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage, isAbort } from "../api/Client";
-import type { DayMetrics, DayMode, FleetEvent, FleetFrame, Instance, RivalPolicy, SimFrame } from "../api/Types";
+import type { DayMetrics, DayMode, FleetEvent, FleetFrame, ParcelOutcome, Instance, RivalPolicy, SimFrame } from "../api/Types";
 import { PauseIcon, PlayIcon, ReplayIcon, StepIcon, TruckIcon } from "../Icons";
 import type { MapReplay } from "../MapView";
-import { CardHead, MetaLine, Notice, Stat, number, percent } from "../Ui";
+import { CardHead, Concept, MetaLine, Notice, Stat, TimedLoading, number, percent } from "../Ui";
 
-type Episode = { kind: "fleet"; frames: FleetFrame[]; metrics: DayMetrics } | { kind: "single"; frames: SimFrame[]; outcome: SimFrame["outcome"] };
+type Episode = { kind: "fleet"; frames: FleetFrame[]; metrics: DayMetrics; outcomes: ParcelOutcome[] } | { kind: "single"; frames: SimFrame[]; outcome: SimFrame["outcome"] };
 
 export interface HudMetric {
   label: string;
@@ -69,22 +69,53 @@ function calloutTone(type: FleetEvent["type"]): EventCallout["tone"] {
   return "info";
 }
 
-function FleetDetails({ frame, metrics }: { frame: FleetFrame; metrics: DayMetrics }) {
+interface DayCounts {
+  delivered: number;
+  onTime: number;
+  thefts: number;
+  blocks: number;
+  slips: number;
+  replans: number;
+}
+
+/** What has happened from the first frame up to and including `index`. */
+function countEvents(frames: FleetFrame[], outcomes: ParcelOutcome[], index: number): DayCounts {
+  const onTime = new Set(outcomes.filter((item) => item.onTime).map((item) => item.parcel));
+  const counts: DayCounts = { delivered: 0, onTime: 0, thefts: 0, blocks: 0, slips: 0, replans: 0 };
+  for (const event of frames.slice(0, index + 1).flatMap((item) => item.events)) {
+    if (event.type === "delivered") {
+      counts.delivered += 1;
+      if (onTime.has(event.parcel)) counts.onTime += 1;
+    } else if (event.type === "theft") counts.thefts += 1;
+    else if (event.type === "blocked") counts.blocks += 1;
+    else if (event.type === "slip") counts.slips += 1;
+    else if (event.type === "replan") counts.replans += 1;
+  }
+  return counts;
+}
+
+function FleetDetails({ frame, metrics, counts, ended }: { frame: FleetFrame; metrics: DayMetrics; counts: DayCounts; ended: boolean }) {
   return <>
     <div className="section">
-      <div className="sectionTitle"><h3>Day scoreboard</h3><span>{metrics.parcels} parcels</span></div>
+      <div className="sectionTitle"><h3>So far today</h3><span>{metrics.parcels} parcels</span></div>
       <dl className="statGrid">
-        <Stat label="On time">{percent.format(metrics.onTimeRate)}</Stat>
-        <Stat label="Delivered">{metrics.delivered} / {metrics.parcels}</Stat>
-        <Stat label="Route cost">{number.format(metrics.totalCost)}</Stat>
-        <Stat label="Thefts">{metrics.thefts}</Stat>
-        <Stat label="Rival blocks">{metrics.rivalBlocks}</Stat>
-        <Stat label="Replans">{metrics.replans}</Stat>
-        <Stat label="Slips">{metrics.slips}</Stat>
-        <Stat label="Late">{metrics.late}</Stat>
-        <Stat label="Deferred">{metrics.deferred}</Stat>
+        <Stat label="Delivered">{counts.delivered} / {metrics.parcels}</Stat>
+        <Stat label="On time">{counts.onTime}</Stat>
+        <Stat label="Thefts">{counts.thefts}</Stat>
+        <Stat label="Rival blocks">{counts.blocks}</Stat>
+        <Stat label="Slips">{counts.slips}</Stat>
+        <Stat label="Replans">{counts.replans}</Stat>
       </dl>
     </div>
+    {ended && <div className="section">
+      <div className="sectionTitle"><h3>End of day</h3></div>
+      <dl className="statRow">
+        <Stat label="On-time rate">{percent.format(metrics.onTimeRate)}</Stat>
+        <Stat label="Late">{metrics.late}</Stat>
+        <Stat label="Deferred">{metrics.deferred}</Stat>
+        <Stat label="Route cost">{number.format(metrics.totalCost)}</Stat>
+      </dl>
+    </div>}
     <div className="section">
       <div className="sectionTitle"><h3>Event feed</h3><span>{frame.events.length}</span></div>
       {frame.events.length > 0 ? <ul className="eventList">
@@ -126,7 +157,6 @@ export function RivalPanel({ active = true, instance, onReplay }: {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [elapsed, setElapsed] = useState("0.0");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const activeRequest = useRef<AbortController | null>(null);
@@ -141,6 +171,8 @@ export function RivalPanel({ active = true, instance, onReplay }: {
     : [];
   const running = playing && index < last;
   const fleetFrame = episode?.kind === "fleet" ? episode.frames[index] : undefined;
+  const counts = useMemo(
+    () => (episode?.kind === "fleet" ? countEvents(episode.frames, episode.outcomes, index) : null), [episode, index]);
   const positionLabel = fleetFrame
     ? "Slot " + fleetFrame.slot + " · Turn " + fleetFrame.turn
     : "Turn " + index + " of " + last;
@@ -152,13 +184,13 @@ export function RivalPanel({ active = true, instance, onReplay }: {
 
   const bundle = useMemo((): ReplayBundle | null => {
     if (!frame || !episode) return null;
-    if (episode.kind === "fleet" && fleetFrame) {
+    if (episode.kind === "fleet" && fleetFrame && counts) {
       const m = episode.metrics;
       const hud: HudMetric[] = [
         { label: "Slot", value: "S" + fleetFrame.slot },
         { label: "Turn", value: fleetFrame.turn },
-        { label: "Delivered", value: m.delivered + "/" + m.parcels, tone: "ok" },
-        { label: "Thefts", value: m.thefts, tone: m.thefts > 0 ? "bad" : undefined },
+        { label: "Delivered", value: counts.delivered + "/" + m.parcels, tone: "ok" },
+        { label: "Thefts", value: counts.thefts, tone: counts.thefts > 0 ? "bad" : undefined },
       ];
       const callouts: EventCallout[] = fleetFrame.events
         .filter((e) => e.type !== "slotStart" && e.type !== "replan" && e.type !== "loaded")
@@ -188,23 +220,16 @@ export function RivalPanel({ active = true, instance, onReplay }: {
     if (simFrame.slipped) callouts.push({ text: "Vehicle slipped (" + (simFrame.action ?? "move") + ")", tone: "warn" });
     if (simFrame.mode === "contest") callouts.push({ text: "Contesting rival", tone: "info" });
     const matchEnd: MatchEnd | null = index === last && simFrame.done ? {
-      title: simFrame.outcome === "win" ? "Victory" : simFrame.outcome === "draw" ? "Draw" : "Defeat",
-      tone: simFrame.outcome === "win" ? "ok" : simFrame.outcome === "draw" ? "warn" : "bad",
+      title: { win: "Victory", draw: "Draw", loss: "Defeat", unfinished: "Preview over" }[simFrame.outcome ?? "unfinished"],
+      tone: simFrame.outcome === "win" ? "ok" : simFrame.outcome === "loss" ? "bad" : "warn",
       summary: "Cost " + simFrame.cost + " · " + delivered + "/" + instance.stops.length + " stops · " + thefts + " thefts",
     } : null;
     return { frame, hud, callouts, matchEnd, onRestart: restart };
-  }, [episode, fleetFrame, frame, index, instance, last, restart]);
+  }, [counts, episode, fleetFrame, frame, index, instance, last, restart]);
 
   useEffect(() => () => activeRequest.current?.abort(), []);
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => { onReplay(bundle); }, [bundle, onReplay]);
-
-  useEffect(() => {
-    if (!loading) { setElapsed("0.0"); return; }
-    const start = Date.now();
-    const id = setInterval(() => setElapsed(((Date.now() - start) / 1000).toFixed(1)), 200);
-    return () => clearInterval(id);
-  }, [loading]);
 
   useEffect(() => {
     if (!running) return;
@@ -235,12 +260,12 @@ export function RivalPanel({ active = true, instance, onReplay }: {
       }
       const result = await api.day(scheduler, 0, disrupted, controller.signal);
       if (result.status === "completed") {
-        setEpisode({ kind: "fleet", frames: result.log, metrics: result.metrics });
+        setEpisode({ kind: "fleet", frames: result.log, metrics: result.metrics, outcomes: result.outcomes });
       } else if (result.status === "limit") {
         setNotice("The scheduler reached its search limit before finding a valid day.");
       } else {
         const count = result.emptyDomains.length;
-        setNotice(count ? "No fleet-day replay is available. " + count + " parcels have no legal assignment under the strict CSP budget. Try the round-robin baseline."
+        setNotice(count ? "No fleet-day replay is available. " + count + " parcels have no legal van and slot. Try the round-robin baseline."
           : "No fleet-day replay is available under the current scheduling constraints.");
       }
     } catch (problem) {
@@ -252,13 +277,16 @@ export function RivalPanel({ active = true, instance, onReplay }: {
 
   const headItems = episode?.kind === "fleet"
     ? ["Replay loaded", episode.frames.length + " frames", disrupted ? "Disrupted day" : "Normal day"]
-    : episode ? ["Replay loaded", episode.frames.length + " turns", "Outcome " + (episode.outcome ?? "open")]
+    : episode ? ["Replay loaded", episode.frames.length + " turns", episode.outcome === "unfinished" ? "Preview, not a full game" : "Outcome " + (episode.outcome ?? "open")]
     : [fleet ? "Five vans, one rival" : "One vehicle, one rival", "Seed 0"];
 
   return <>
-    <CardHead icon={<TruckIcon size={20} />} title="Fleet match">
+    <CardHead icon={<TruckIcon size={20} />} title="Fleet">
       <MetaLine live={Boolean(episode)} items={headItems} />
     </CardHead>
+    <Concept>{fleet
+      ? "Five vans follow A* routes through the day and replan after a slip, a block or a theft."
+      : "The rival uses Alpha-Beta search to block and steal. The van follows its A* route and searches too when the rival is next to it."}</Concept>
 
     <div className="section">
       <div className="segmented" role="group" aria-label="Replay source">
@@ -281,19 +309,14 @@ export function RivalPanel({ active = true, instance, onReplay }: {
         </label>
       </div> : <label className="field"><span>Rival policy</span>
         <select className="select" value={rival} disabled={loading} onChange={(event) => { resetReplay(); setRival(event.target.value as RivalPolicy); }}>
-          <option value="blocker">Blocker (minimax)</option>
+          <option value="blocker">Blocker (Alpha-Beta)</option>
           <option value="passive">Passive</option>
         </select>
       </label>}
       <button type="button" className="button primary" disabled={loading} onClick={() => void loadEpisode()}>
         {loading ? "Simulating…" : fleet ? "Run fleet day" : "Run 60-turn preview"}
       </button>
-      {loading && (
-        <div className="simLoader" role="status">
-          <div className="simLoaderHead"><span>Running simulation…</span><strong className="mono">{elapsed}s</strong></div>
-          <div className="simBar" />
-        </div>
-      )}
+      {loading && <TimedLoading label="Running simulation…" />}
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="warn">{notice}</Notice>}
     </div>
@@ -326,7 +349,7 @@ export function RivalPanel({ active = true, instance, onReplay }: {
           ))}
         </nav>}
       </div>
-      {episode.kind === "fleet" && fleetFrame ? <FleetDetails frame={fleetFrame} metrics={episode.metrics} />
+      {episode.kind === "fleet" && fleetFrame && counts ? <FleetDetails frame={fleetFrame} metrics={episode.metrics} counts={counts} ended={index === last} />
         : episode.kind === "single" ? <SingleDetails frames={episode.frames} index={index} /> : null}
     </>}
   </>;

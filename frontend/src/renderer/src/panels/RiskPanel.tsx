@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api, errorMessage, isAbort } from "../api/Client";
 import type { Instance, RiskEvidence, RiskGrid, RiskRoute, RiskRoutes, Weather } from "../api/Types";
 import { RiskIcon } from "../Icons";
-import { CardHead, Loading, MetaLine, RetryNotice, number } from "../Ui";
+import { CardHead, Concept, Loading, MetaLine, Notice, RetryNotice, number } from "../Ui";
 
 type RouteMode = "plain" | "riskAware";
 const modes: [RouteMode, string][] = [["plain", "Plain route"], ["riskAware", "Risk-aware route"]];
@@ -68,6 +68,7 @@ export function RiskPanel({ active = true, instance, onView }: { active?: boolea
     <CardHead icon={<RiskIcon size={20} />} title="Delay risk">
       <MetaLine live items={["Slot " + slot + " of " + (horizon - 1), meanRisk === null ? (missingData ? "Data missing" : "Loading") : "Mean " + Math.round(meanRisk * 100) + "% delay", "Bayesian network"]} />
     </CardHead>
+    <Concept>A Bayesian network estimates P(delay) for each cell from the evidence you set. Evidence left unknown is averaged out.</Concept>
 
     <div className="section">
       <label className="field">
@@ -127,6 +128,9 @@ export function RiskPanel({ active = true, instance, onView }: { active?: boolea
             </tr>
           ))}</tbody>
         </table>
+        {comparison.plain.riskAdjustedCost - comparison.riskAware.riskAdjustedCost < 0.01 && <Notice>
+          Risk does not change the best route here. It varies little between cells, so raising every cost leaves the same path cheapest.
+        </Notice>}
         <p className="hint">Each cell costs base × (1 + λ · P(delay)), with risk weight λ = {number.format(comparison.lambda)}.</p>
       </>}
     </div>
