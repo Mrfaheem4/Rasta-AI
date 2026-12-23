@@ -1,10 +1,11 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BackendInfo } from "../../shared/Bridge";
 import { api, errorMessage } from "./api/Client";
 import type { Cell, Instance, Parcel, PlanResult, RescheduleProposal } from "./api/Types";
 import { ReplayIcon } from "./Icons";
 import { MapView, type ThemeMode } from "./MapView";
 import { type DrawnRoute, DispatcherPanel } from "./panels/DispatcherPanel";
+import { ParametersPanel } from "./panels/ParametersPanel";
 import { RiskPanel, type RiskView } from "./panels/RiskPanel";
 import { type ReplayBundle, RivalPanel } from "./panels/RivalPanel";
 import { traceFromPlan } from "./map/SearchLab";
@@ -28,6 +29,9 @@ function readSavedTheme(): ThemeMode {
 
 export function App() {
   const [instance, setInstance] = useState<Instance | null>(null);
+  /** Counts parameter changes. The panels use it as a key, so results of the old instance are dropped. */
+  const [revision, setRevision] = useState(0);
+  const latestRevision = useRef(0);
   const [loadError, setLoadError] = useState("");
   const [backend, setBackend] = useState<BackendInfo | null>(null);
   const [online, setOnline] = useState(true);
@@ -81,7 +85,24 @@ export function App() {
     setScreen(next);
   }
 
+  function changeInstance(next: Instance) {
+    setInstance(next);
+    latestRevision.current += 1;
+    setRevision(latestRevision.current);
+    setPlan(null);
+    setComparePlan(null);
+    setRiskView({});
+    setReplayBundle(null);
+    setDispatchRoute(null);
+    setProposal(null);
+    setScheduleParcels(undefined);
+  }
+
+  /** False in a callback of a request that was sent before the last parameter change. */
+  const isCurrent = () => latestRevision.current === revision;
+
   function openProposal(result: RescheduleProposal) {
+    if (!isCurrent()) return;
     setProposal(result);
     setScreen("schedule");
   }
@@ -160,7 +181,7 @@ export function App() {
 
   return (
     <div className="shell">
-      <Sidebar screen={screen} onScreen={changeScreen} backend={backend} online={online} instanceLabel={instance.instanceId}
+      <Sidebar screen={screen} onScreen={changeScreen} backend={backend} online={online} instanceLabel={instance.instanceId} edited={instance.edited.length > 0}
         theme={theme} onCycleTheme={cycleTheme} present={present} onPresent={() => setPresent(!present)} />
       <main className="stage">
         <MapView instance={instance} theme={theme} present={present} routes={routes} routeLabel={routeLabel} chips={chips} overlay={gameOverlay}
@@ -170,21 +191,25 @@ export function App() {
           parcels={screen === "schedule" ? scheduleParcels : undefined}
           replay={replay ?? undefined} />
         <section className="floatCard" aria-label="Screen controls">
-          <div hidden={screen !== "routes"} style={{ display: screen === "routes" ? "contents" : "none" }}>
+          <div key={"routes" + revision} hidden={screen !== "routes"} style={{ display: screen === "routes" ? "contents" : "none" }}>
             <RoutePanel instance={instance} plan={plan} showExpanded={showExpanded} onShowExpanded={setShowExpanded}
-              onPlan={(next, label) => { setPlan(next); setPlanLabel(label ?? "Search"); }} compare={comparePlan} onCompare={setComparePlan} />
+              onPlan={(next, label) => { if (isCurrent()) { setPlan(next); setPlanLabel(label ?? "Search"); } }}
+              compare={comparePlan} onCompare={(run) => { if (isCurrent()) setComparePlan(run); }} />
           </div>
-          <div hidden={screen !== "schedule"} style={{ display: screen === "schedule" ? "contents" : "none" }}>
+          <div key={"schedule" + revision} hidden={screen !== "schedule"} style={{ display: screen === "schedule" ? "contents" : "none" }}>
             <SchedulePanel active={screen === "schedule"} proposal={proposal} clearProposal={() => setProposal(null)} onParcels={setScheduleParcels} />
           </div>
-          <div hidden={screen !== "risk"} style={{ display: screen === "risk" ? "contents" : "none" }}>
+          <div key={"risk" + revision} hidden={screen !== "risk"} style={{ display: screen === "risk" ? "contents" : "none" }}>
             <RiskPanel active={screen === "risk"} instance={instance} onView={setRiskView} />
           </div>
-          <div hidden={screen !== "fleet"} style={{ display: screen === "fleet" ? "contents" : "none" }}>
+          <div key={"fleet" + revision} hidden={screen !== "fleet"} style={{ display: screen === "fleet" ? "contents" : "none" }}>
             <RivalPanel active={screen === "fleet"} instance={instance} onReplay={setReplayBundle} />
           </div>
-          <div hidden={screen !== "dispatcher"} style={{ display: screen === "dispatcher" ? "contents" : "none" }}>
+          <div key={"dispatcher" + revision} hidden={screen !== "dispatcher"} style={{ display: screen === "dispatcher" ? "contents" : "none" }}>
             <DispatcherPanel onRoute={setDispatchRoute} onSchedule={openProposal} />
+          </div>
+          <div hidden={screen !== "parameters"} style={{ display: screen === "parameters" ? "contents" : "none" }}>
+            <ParametersPanel instance={instance} onInstance={changeInstance} />
           </div>
         </section>
       </main>

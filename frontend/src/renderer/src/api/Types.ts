@@ -21,6 +21,9 @@ export interface Health extends Stamped {
 export interface Instance extends Stamped {
   mode: "instance" | "city";
   horizonSlots: number;
+  /** Fields changed since the last reset; empty means the official instance. */
+  edited: string[];
+  project: ProjectParams;
   demoNote?: string;
   members: { name: string; cmsId: string }[];
   instanceId: string;
@@ -39,6 +42,18 @@ export interface Instance extends Stamped {
   slipCap: number;
   twists: string[];
   geo: Record<string, number | string>;
+}
+
+export type Disruption = [slot: number, kind: DisruptionKind, target: number];
+
+/** Project fields that POST /params can change. */
+export interface ProjectParams {
+  riskLambda: number;
+  fleetSize: number;
+  vehicleCapacity: number;
+  chargingBays: number;
+  parcelsPerDay: number;
+  disruptions: Disruption[];
 }
 
 export interface ParamsRequest {
@@ -196,7 +211,7 @@ export interface ScheduleResult extends Stamped {
 }
 
 // GET /day, POST /day/step
-export type DayMode = "csp" | "roundRobin";
+export type DayMode = "csp" | "roundRobin" | "riskAware";
 export type DisruptionKind = "rush_parcel" | "depot_outage" | "vehicle_breakdown";
 
 export type FleetEvent =
