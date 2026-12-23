@@ -162,12 +162,13 @@ class DaySolver:
     def relax(self, priority=None):
         """Return an assignment, its relaxed deadlines and the parcels deferred to the next day.
 
-        The earliest-deadline greedy, run with every deadline at the end of the horizon, gives a witness
-        plan. Its late parcels form the first relaxed set, so the relaxed CSP is known to be solvable.
-        The chosen solver then solves that CSP and restores each relaxed deadline whose removal still
-        leaves a CSP it can solve: backtracking within shrinkLimit assignments, min-conflicts within
-        shrinkSteps repair steps from the current plan. Parcels that fit no remaining slot even when
-        late are deferred to the next day.
+        1. Ignore all windows and plan greedily by earliest deadline. This plan proves that a relaxed
+           day is possible. If some parcels fit nowhere, defer them, let every other parcel be late and
+           go to step 4.
+        2. Only the parcels this plan delivers late may be late. Solve that relaxed CSP.
+        3. Take each late parcel in turn, latest deadline first, and restore its real deadline if the
+           solver still finds a plan (within shrinkLimit assignments, or shrinkSteps repair steps).
+        4. Move the parcels that stay late to the earliest slot that works.
         """
         everyone = frozenset(parcel.id for parcel in self.parcels)
         solution, deferred = self.greedy(everyone, priority)

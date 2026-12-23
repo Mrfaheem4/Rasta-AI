@@ -18,9 +18,19 @@ heuristicNames = ["tunnelMst", "exactNearest", "manhattanNearest", "manhattanFar
 terrainNames = ["road", "grass", "mud", "ford"]
 
 
-@cache
+liveInstance = Instance.load()
+
+
 def baseInstance() -> Instance:
-    return Instance.load()
+    return liveInstance
+
+
+def useInstance(instance: Instance) -> None:
+    """Point the tools at an edited instance, so the dispatcher answers for what the app shows."""
+    global liveInstance
+    liveInstance = instance
+    contextFor.cache_clear()
+    noTunnelDistances.cache_clear()
 
 
 class Context(NamedTuple):
@@ -168,8 +178,9 @@ def planRoute(
     }
 
 
-def simulate(steps: int = 300, seed: int = 0) -> dict:
-    from game.Episode import runEpisode
+def simulate(steps: int | None = None, seed: int = 0) -> dict:
+    """Play one episode. steps only stops it early; win and draw always use the official limits."""
+    from game.Episode import drawMultiplier, judge, runEpisode
     from game.Policies import BlockerRival, DeliveryAgent
 
     ctx = contextFor(frozenset())
@@ -177,9 +188,11 @@ def simulate(steps: int = 300, seed: int = 0) -> dict:
     rivalStart = rivalStartFor(ctx.world, rng)
     agent = DeliveryAgent(ctx.world, ctx.distances)
     rival = BlockerRival(ctx.world, ctx.distances)
-    episode = runEpisode(ctx.world, rng, agent, rival, rivalStart, steps)
-    keys = ["outcome", "cost", "steps", "slips", "thefts", "replans"]
-    return {"seed": seed, **{key: episode[key] for key in keys}, "stamp": stampLine}
+    limit = drawMultiplier * len(aStar(DeliveryProblem(ctx.world), tunnelMst(ctx.distances)).actions)
+    episode = runEpisode(ctx.world, rng, agent, rival, rivalStart, min(steps or limit, limit))
+    outcome = judge(episode["delivered"] == len(ctx.instance.stops), episode["steps"], limit)
+    keys = ["cost", "steps", "slips", "thefts", "replans"]
+    return {"seed": seed, "outcome": outcome, **{key: episode[key] for key in keys}, "stamp": stampLine}
 
 
 def tunnelShortcut(fromStop: int, toStop: int) -> dict:

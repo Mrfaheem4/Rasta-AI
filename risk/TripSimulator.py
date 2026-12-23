@@ -11,6 +11,12 @@ outerEventChance = 0.08
 sensorOutageChance = 0.08
 rushSlots = frozenset({2, 3, 7, 8})
 rainSlipIncrease = 0.10
+# Our assumptions for synthetic traffic, not measured data: congestion is high when a uniform draw plus
+# the causes present reaches 1.
+rainLoad = 0.25
+rushLoad = 0.42
+eventLoad = 0.42
+congestedRoadFactor = 1.6
 outageSteps = 3
 
 
@@ -34,7 +40,7 @@ class TripSimulator:
         for highCongestion in (False, True):
             world = World(instance)
             if highCongestion:
-                world.costMap[instance.grid == 0] *= 1.6
+                world.costMap[instance.grid == 0] *= congestedRoadFactor
             self.planners[highCongestion] = Planner(world)
 
     def detourPlanner(self, planner, start, target):
@@ -57,7 +63,7 @@ class TripSimulator:
         publicEvent = rng.random() < (centreEventChance if parcel.region == "centre" else outerEventChance)
         sensorOutage = rng.random() < sensorOutageChance
         # Background variation plus independent traffic contributions. Threshold at one unit.
-        load = rng.random() + 0.25 * rain + 0.42 * rushHour + 0.42 * publicEvent
+        load = rng.random() + rainLoad * rain + rushLoad * rushHour + eventLoad * publicEvent
         highCongestion = load >= 1.0
         planner = self.planners[highCongestion]
         target = parcel.cell

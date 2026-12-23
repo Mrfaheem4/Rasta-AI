@@ -11,6 +11,8 @@ interceptHorizon = 30  # agent steps ahead that the interception forecast covers
 contestRadius = 1  # contest only when a parcel is carried and the rival is this close (tuned on seeds 0-39)
 standoffWindow = 6  # contest turns in a row without a drop in tunnelMst h count as a standoff
 escapeTurns = 4  # turns of rival-avoiding plan after a standoff
+# Tuned on seeds 0-39 and judged on seeds 100-129: contestRadius, depotGuard and interceptPenalty.
+# The other limits were not part of that tuning.
 
 
 def chebyshev(a, b) -> int:
@@ -239,6 +241,13 @@ class DeliveryAgent:
         return move
 
     def __call__(self, sim) -> str:
+        """Choose one move, by the first rule that applies:
+        1. carrying, a theft is possible soon, rival within contestRadius, not escaping: contest;
+        2. no route left, or a slip, a theft or a blocked next cell: replan with A* (around the rival
+           when blocked or escaping), then go on;
+        3. the planned step is illegal: sidestep;
+        4. otherwise: take the next step of the route.
+        """
         s = sim.state
         slipped, theft = self.lastSlipped, self.lastTheft
         self.lastSlipped = self.lastTheft = False

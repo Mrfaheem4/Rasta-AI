@@ -1,6 +1,6 @@
 import numpy as np
 
-from game.Episode import drawMultiplier, winMultiplier
+from game.Episode import drawMultiplier, judge
 from game.Policies import BlockerRival, DeliveryAgent, PassiveRival
 from world.Simulator import Simulator, rivalStartFor
 from world.World import moves
@@ -35,16 +35,15 @@ class SimSession:
         self.agent = DeliveryAgent(world, distances)
         self.rival = BlockerRival(world, distances) if rival == "blocker" else PassiveRival()
         self.rivalName = rival
-        self.maxSteps = maxSteps or drawMultiplier * plannedSteps
+        self.limit = drawMultiplier * plannedSteps  # official limit; maxSteps may stop the replay earlier
+        self.maxSteps = min(maxSteps or self.limit, self.limit)
         self.lastPath = None
 
     def finished(self) -> bool:
         return self.sim.done() or self.sim.state.step >= self.maxSteps
 
     def outcome(self):
-        if not self.sim.done():
-            return "loss" if self.finished() else None
-        return "win" if self.sim.state.step <= self.maxSteps * winMultiplier // drawMultiplier else "draw"
+        return judge(self.sim.done(), self.sim.state.step, self.limit) if self.finished() else None
 
     def plannedPath(self, stale: bool) -> list:
         """Remaining plan as cells. After a slip or theft the stored route is stale (the agent replans on
@@ -103,7 +102,8 @@ class SimSession:
         slipped = sim.agentStep(action)
         rivalAction, theft = None, False
         if not sim.done():
-            rivalAction = self.rival(sim)
+            moves = (sim.rivalTurns + 1) % sim.rivalEvery == 0  # the rival waits on its off turns
+            rivalAction = self.rival(sim) if moves else "stay"
             theft = sim.rivalStep(rivalAction)
             agent.observe(slipped, theft)
         return self.frame(action, rivalAction, slipped, theft, mode)

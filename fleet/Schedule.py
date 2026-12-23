@@ -23,9 +23,3 @@ class Assignment:
 @dataclass(frozen=True)
 class Schedule:
     assignments: tuple[Assignment, ...]
-
-    def byVehicle(self, vehicle):
-        return tuple(assignment for assignment in self.assignments if assignment.vehicle == vehicle)
-
-    def bySlot(self, slot):
-        return tuple(assignment for assignment in self.assignments if assignment.slot == slot)
