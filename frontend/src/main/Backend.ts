@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import type { BackendInfo } from "../shared/Bridge";
 
@@ -95,14 +95,42 @@ export class Backend {
 
   private findPython(repo: string): string {
     if (process.env.RASTA_PYTHON) return process.env.RASTA_PYTHON;
+    const candidates: string[] = [];
+    const seen = new Set<string>();
+    const add = (candidate: string) => {
+      const key = isWindows ? candidate.toLowerCase() : candidate;
+      if (!seen.has(key) && existsSync(candidate)) {
+        seen.add(key);
+        candidates.push(candidate);
+      }
+    };
+
     const venv = isWindows ? join(repo, ".venv", "Scripts", "python.exe") : join(repo, ".venv", "bin", "python");
-    if (existsSync(venv)) return venv;
-    const names = isWindows ? ["python.exe", "py.exe"] : ["python3", "python"];
-    for (const name of names) {
-      const found = (process.env.PATH ?? "").split(delimiter).some((folder) => folder && existsSync(join(folder, name)));
-      if (found) return name.replace(/\.exe$/, "");
+    add(venv);
+
+    const names = isWindows ? ["python.exe", "python3.exe"] : ["python3", "python"];
+    for (const folder of (process.env.PATH ?? "").split(delimiter)) {
+      if (!folder) continue;
+      for (const name of names) add(join(folder, name));
     }
-    return "python";
+
+    if (isWindows && process.env.LOCALAPPDATA) {
+      const base = join(process.env.LOCALAPPDATA, "Programs", "Python");
+      if (existsSync(base)) {
+        try {
+          const dirs = readdirSync(base).filter((d) => /^Python\d+$/i.test(d)).sort().reverse();
+          for (const dir of dirs) add(join(base, dir, "python.exe"));
+        } catch {
+          // ignore unreadable directory
+        }
+      }
+    }
+
+    for (const candidate of candidates) {
+      const check = spawnSync(candidate, ["-c", "import uvicorn, fastapi"], { timeout: 4000, windowsHide: true });
+      if (check.status === 0) return candidate;
+    }
+    return candidates[0] ?? "python";
   }
 
   private spawn(python: string, repo: string): void {
