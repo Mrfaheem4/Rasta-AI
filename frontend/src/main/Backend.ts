@@ -127,7 +127,7 @@ export class Backend {
     }
 
     for (const candidate of candidates) {
-      const check = spawnSync(candidate, ["-c", "import uvicorn, fastapi"], { timeout: 4000, windowsHide: true });
+      const check = spawnSync(candidate, ["-c", "import uvicorn, fastapi, pgmpy, numpy"], { timeout: 8000, windowsHide: true });
       if (check.status === 0) return candidate;
     }
     return candidates[0] ?? "python";
